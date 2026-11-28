@@ -8,9 +8,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js" defer></script>
 </head>
 <body>
-<div id="toast" class="toast" rolea"status" aria-live="polite"></div>
+<div class="scroll-progress" id="scroll-progress"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <header class="site-header">
   <a class="brand" href="#" data-page="welcome"><span>BURGUR<sup>®</sup></span><small>FOOD CLUB</small></a>
   <nav class="main-nav">
@@ -35,7 +37,7 @@
         <button class="primary-button hero-cta" data-page="restaurants">Explore restaurants <span>→</span></button>
         <div class="fresh-note">✦ &nbsp; FRESH PICKS FROM GREAT KITCHENS</div>
       </div>
-      <div class="hero-image" role="img" aria-label="Fresh cheeseburger"></div>
+      <div class="hero-image" role="img" aria-label="Fresh cheeseburger"><canvas id="hero-webgl" aria-hidden="true"></canvas><div class="hero-image-caption"><span>THE GOOD STUFF</span><strong>Made for cravings.</strong></div></div>
     </section>
     <div class="welcome-bottom">
       <p class="eyebrow">YOUR NEXT FAVORITE MEAL</p>
@@ -51,7 +53,8 @@
   <section id="restaurants-page" class="page hidden">
     <div class="page-kicker">DISCOVER / RESTAURANTS</div>
     <p class="eyebrow">GOOD FOOD STARTS HERE</p><h1 class="page-title">Find your kind of flavor.</h1>
-    <p class="muted">Choose a kitchen to explore its own menu.</p>
+    <p class="muted">Choose a kitchen to explore its own menu. More flavors, more ways to make it yours.</p>
+    <div class="restaurant-intro-pills"><span>🍔 Burgers</span><span>🍕 Pizza</span><span>🍗 Fried chicken</span><span>☕ Coffee & treats</span><span>🍣 Sushi</span></div>
     <div id="restaurant-grid" class="restaurant-grid"></div>
   </section>
 
@@ -87,7 +90,7 @@
   <section id="checkout-page" class="page hidden">
     <div class="steps"><span>1 &nbsp; List</span><i></i><span class="current">2 &nbsp; Checkout</span></div>
     <p class="eyebrow">ALMOST THERE</p><h1 class="page-title">Delivery details & bill.</h1>
-    <p class="muted">Complete all required details, then review your final order.</p>
+    <p class="muted">Complete your delivery details and check every item before placing your demo order.</p>
     <div class="checkout-layout">
       <form id="checkout-form" class="checkout-form">
         <h2>Where should we bring it?</h2>
@@ -153,6 +156,6 @@
   </section>
 </main>
 <footer><span>© 2026 BURGUR Food Club. Good food. Good company.</span><span>✦ &nbsp; Fresh picks from great kitchens.</span></footer>
-<script src="script.js"></script>
+<script src="script.js" defer></script>
 </body>
 </html>
