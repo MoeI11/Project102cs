@@ -16,11 +16,17 @@
   --muted: #777d73;
 }
 
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 96px;
+}
+
 body {
   margin: 0;
   background: var(--cream);
   color: #163e32;
   font-family: "DM Sans", sans-serif;
+  overflow-x: hidden;
 }
 
 button,
@@ -54,6 +60,33 @@ h3 {
 }
 
 /* ==========================================================================
+   Scroll Progress & Motion Utilities
+   ========================================================================== */
+.scroll-progress {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.reveal.revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ==========================================================================
    Header & Navigation
    ========================================================================== */
 .site-header {
@@ -63,7 +96,8 @@ h3 {
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
-  background: #faf8f0;
+  background: rgba(250, 248, 240, 0.91);
+  backdrop-filter: blur(16px);
   position: sticky;
   top: 0;
   z-index: 20;
@@ -198,7 +232,7 @@ h3 {
 }
 
 /* ==========================================================================
-   Welcome Page (Hero & Feature Grid)
+   Welcome Page (Hero, WebGL Overlay & Feature Grid)
    ========================================================================== */
 .hero {
   min-height: 490px;
@@ -243,10 +277,6 @@ h3 {
   max-width: 460px;
 }
 
-.hero-image {
-  background: url("https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=1300&q=85") center/cover;
-}
-
 .hero-cta {
   margin-top: 16px;
   background: #f1e4bc;
@@ -258,6 +288,52 @@ h3 {
   letter-spacing: 1.7px;
   margin-top: 28px;
   color: #e8e4d2;
+}
+
+.hero-image {
+  position: relative;
+  isolation: isolate;
+  background: url("https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=1300&q=85") center/cover;
+}
+
+.hero-image:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(9, 45, 34, 0.06), rgba(9, 45, 34, 0.38));
+  z-index: 0;
+}
+
+#hero-webgl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.hero-image-caption {
+  position: absolute;
+  z-index: 2;
+  left: 28px;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #fff;
+  text-shadow: 0 2px 14px #0008;
+}
+
+.hero-image-caption span {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #f0d89e;
+  font-weight: 800;
+}
+
+.hero-image-caption strong {
+  font: 700 clamp(23px, 3vw, 36px) "Playfair Display", serif;
 }
 
 .welcome-bottom {
@@ -281,6 +357,7 @@ h3 {
   padding: 26px;
   border: 1px solid var(--line);
   border-radius: 16px;
+  will-change: transform;
 }
 
 .feature-grid article > span {
@@ -301,8 +378,24 @@ h3 {
 }
 
 /* ==========================================================================
-   Restaurants Grid
+   Restaurants Grid & Intro Pills
    ========================================================================== */
+.restaurant-intro-pills {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.restaurant-intro-pills span {
+  border: 1px solid var(--line);
+  background: #fffefa;
+  border-radius: 30px;
+  padding: 9px 14px;
+  font-size: 12px;
+  color: #52665b;
+}
+
 .restaurant-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -317,10 +410,12 @@ h3 {
   overflow: hidden;
   box-shadow: 0 6px 18px #1d3a2408;
   transition: transform 0.2s;
+  will-change: transform;
 }
 
 .restaurant-card:hover {
-  transform: translateY(-5px);
+  transform: translateY(-7px);
+  box-shadow: 0 18px 36px #1d3a2415;
 }
 
 .restaurant-card > img {
@@ -453,6 +548,7 @@ h3 {
   flex-direction: column;
   box-shadow: 0 5px 14px #1d3a2408;
   transition: transform 0.2s, box-shadow 0.2s;
+  will-change: transform;
 }
 
 .dish-card:hover {
@@ -572,6 +668,11 @@ h3 {
   margin-top: 36px;
 }
 
+.checkout-layout {
+  align-items: start;
+  gap: 24px;
+}
+
 .cart-list,
 .checkout-form,
 .summary-card,
@@ -665,6 +766,7 @@ h3 {
   border: 1px dashed #deded5;
   border-radius: 16px;
   grid-column: 1 / -1;
+  background: rgba(255, 254, 250, 0.7);
 }
 
 .empty-cart h2 {
@@ -681,9 +783,21 @@ h3 {
   padding: 26px;
 }
 
+.checkout-layout .summary-card {
+  position: sticky;
+  top: 105px;
+  background: linear-gradient(145deg, #eef1e7, #e7ecdf);
+  border: 1px solid #dce3d4;
+  box-shadow: 0 14px 35px #1d3a2409;
+}
+
 .summary-card h2 {
   font-size: 27px;
   margin: 0 0 22px;
+}
+
+.checkout-layout .summary-card h2 {
+  font-size: 28px;
 }
 
 .summary-line {
@@ -702,6 +816,10 @@ h3 {
   color: var(--deep);
 }
 
+.summary-total strong {
+  font-size: 25px;
+}
+
 .summary-note,
 .form-hint {
   font-size: 12px;
@@ -714,10 +832,25 @@ h3 {
   margin-top: 12px;
 }
 
+.checkout-layout .summary-card .primary-button {
+  min-height: 49px;
+}
+
 /* Checkout Form & Itemized List */
+.checkout-form {
+  padding: clamp(22px, 3vw, 34px);
+  box-shadow: 0 14px 35px #1d3a2408;
+}
+
 .checkout-form h2 {
   font-size: 25px;
   margin: 0 0 20px;
+}
+
+.checkout-layout .checkout-form h2 {
+  font-size: 28px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
 }
 
 .checkout-form label {
@@ -725,12 +858,31 @@ h3 {
   font-size: 13px;
   font-weight: 700;
   margin: 16px 0 7px;
+  color: #435b4e;
 }
 
 .checkout-form input,
 .checkout-form select,
 .checkout-form textarea {
   width: 100%;
+  border-color: #e4e2d9;
+  background: #fff;
+  border-radius: 12px;
+  min-height: 48px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.checkout-form textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+
+.checkout-form input:focus,
+.checkout-form select:focus,
+.checkout-form textarea:focus {
+  border-color: #8b9c7b;
+  box-shadow: 0 0 0 4px #8b9c7b1c;
+  outline: 0;
 }
 
 .form-two {
@@ -739,13 +891,24 @@ h3 {
   gap: 12px;
 }
 
-.checkout-form textarea {
-  resize: vertical;
+.checkout-form .form-two {
+  gap: 14px;
+}
+
+.checkout-form .form-hint {
+  background: #f3f4ed;
+  padding: 11px 13px;
+  border-radius: 10px;
 }
 
 .checkout-form > .primary-button {
   width: 100%;
   margin-top: 12px;
+}
+
+.checkout-layout .checkout-form > .primary-button {
+  min-height: 52px;
+  margin-top: 16px;
 }
 
 .form-error {
@@ -762,9 +925,23 @@ h3 {
   padding: 20px 23px;
 }
 
+.checkout-layout .checkout-items {
+  max-width: none;
+  width: 100%;
+  margin-top: 24px;
+  padding: 24px 28px;
+  box-shadow: 0 10px 30px #1d3a2407;
+}
+
 .checkout-items h2 {
   font: 700 23px "Playfair Display";
   margin: 0 0 10px;
+}
+
+.checkout-layout .checkout-items h2 {
+  font-size: 25px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
 
 .checkout-item {
@@ -774,6 +951,10 @@ h3 {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
+}
+
+.checkout-layout .checkout-item {
+  padding: 15px 0;
 }
 
 .checkout-item:last-child {
@@ -793,10 +974,21 @@ h3 {
   object-fit: cover;
 }
 
+.checkout-layout .checkout-product img {
+  width: 60px;
+  height: 56px;
+  border-radius: 12px;
+}
+
+.checkout-product span {
+  font-weight: 700;
+}
+
 .checkout-product small {
   display: block;
   color: var(--muted);
   margin-top: 4px;
+  font-weight: 400;
 }
 
 /* Order Success Card */
@@ -1007,7 +1199,7 @@ footer {
 }
 
 /* ==========================================================================
-   Responsive Breakpoints
+   Responsive Breakpoints & Accessibility
    ========================================================================== */
 @media (max-width: 1050px) {
   .menu-grid {
@@ -1087,9 +1279,23 @@ footer {
     min-height: 240px;
   }
 
+  .hero-image-caption {
+    left: 18px;
+    bottom: 18px;
+  }
+
   .feature-grid,
   .restaurant-grid {
     grid-template-columns: 1fr;
+  }
+
+  .restaurant-intro-pills {
+    gap: 7px;
+  }
+
+  .restaurant-intro-pills span {
+    font-size: 11px;
+    padding: 8px 10px;
   }
 
   .menu-restaurant-banner {
@@ -1175,6 +1381,31 @@ footer {
     grid-template-columns: 1fr;
   }
 
+  .checkout-layout .summary-card {
+    position: static;
+  }
+
+  .checkout-items {
+    padding: 18px;
+  }
+
+  .checkout-item {
+    gap: 10px;
+  }
+
+  .checkout-product {
+    min-width: 0;
+  }
+
+  .checkout-product span {
+    font-size: 12px;
+  }
+
+  .checkout-item > strong {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
   .stats-grid {
     grid-template-columns: 1fr;
   }
@@ -1211,5 +1442,24 @@ footer {
   footer {
     gap: 10px;
     flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *:before,
+  *:after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
   }
 }
