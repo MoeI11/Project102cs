@@ -3,18 +3,30 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BURGUR — Food Club</title>
+  <title>Akelny — Food Club</title>
+  <meta name="description" content="Akelny: discover great local kitchens, explore their menus and get your favorites delivered.">
+  <meta name="theme-color" content="#0b0816">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js" defer></script>
+  <!-- three.js r128: last widely-hosted build that still ships the classic global "THREE" file -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
 </head>
 <body>
+<!-- Animated background layers -->
+<div class="bg-blobs" aria-hidden="true"><span></span><span></span><span></span></div>
+<canvas id="bg-webgl" aria-hidden="true"></canvas>
+<div class="cursor-glow" aria-hidden="true"></div>
+
 <div class="scroll-progress" id="scroll-progress"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
 <header class="site-header">
-  <a class="brand" href="#" data-page="welcome"><span>BURGUR<sup>®</sup></span><small>FOOD CLUB</small></a>
+  <a class="brand" href="#" data-page="welcome">
+    <span class="brand-mark" aria-hidden="true">A</span>
+    <span class="brand-text"><span>Akelny</span><small>FOOD CLUB · أكلني</small></span>
+  </a>
   <nav class="main-nav">
     <button class="nav-link active" data-page="welcome">Welcome</button>
     <button class="nav-link" data-page="restaurants">Restaurants</button>
@@ -23,41 +35,70 @@
   </nav>
   <div class="header-actions">
     <button class="admin-link" data-page="admin">⚙ <span>Admin mode</span></button>
-    <button class="cart-pill" data-page="list">☰ <span>List</span><b id="cart-pill-count">0</b></button>
+    <button class="cart-pill" data-page="list">🛒 <span>List</span><b id="cart-pill-count">0</b></button>
   </div>
 </header>
 
 <main>
+  <!-- ============ WELCOME ============ -->
   <section id="welcome-page" class="page">
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow gold">GOOD FOOD. GREAT MOOD.</p>
-        <h1>Big flavor.<br>Good times.<br><em>Your way.</em></h1>
-        <p>Discover great local kitchens, explore their menus, and get your favorites delivered to your door.</p>
-        <button class="primary-button hero-cta" data-page="restaurants">Explore restaurants <span>→</span></button>
-        <div class="fresh-note">✦ &nbsp; FRESH PICKS FROM GREAT KITCHENS</div>
+        <p class="eyebrow"><span class="pulse-dot"></span> HUNGRY? WE'VE GOT YOU.</p>
+        <h1>
+          <span class="line">Big flavor.</span>
+          <span class="line">Good times.</span>
+          <span class="line"><em class="grad-text">Your way.</em></span>
+        </h1>
+        <p class="hero-lead">Discover great local kitchens, explore their menus, and get your favorites delivered to your door.</p>
+        <div class="hero-actions">
+          <button class="primary-button hero-cta" data-page="restaurants">Explore restaurants <span>→</span></button>
+          <button class="ghost-button" data-page="list">View my list</button>
+        </div>
+        <div class="hero-stats">
+          <div><strong data-count="restaurants">0</strong><span>Kitchens</span></div>
+          <div><strong data-count="dishes">0</strong><span>Dishes</span></div>
+          <div><strong data-count="categories">0</strong><span>Categories</span></div>
+        </div>
       </div>
-      <div class="hero-image" role="img" aria-label="Fresh cheeseburger"><canvas id="hero-webgl" aria-hidden="true"></canvas><div class="hero-image-caption"><span>THE GOOD STUFF</span><strong>Made for cravings.</strong></div></div>
+
+      <div class="hero-visual" id="hero-visual" role="img" aria-label="Interactive 3D burger">
+        <canvas id="hero-webgl" aria-hidden="true"></canvas>
+        <div class="hero-fallback" aria-hidden="true">🍔</div>
+        <div class="float-chip chip-a">🔥 Fresh off the grill</div>
+        <div class="float-chip chip-b">⚡ Fast delivery</div>
+        <div class="hero-hint">Drag to spin · hover to stack · click to bounce</div>
+      </div>
     </section>
+
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-track">
+        <span>🍔 Burgers</span><span>🍕 Pizza</span><span>🍣 Sushi</span><span>🍗 Fried chicken</span><span>🥗 Bowls</span><span>☕ Coffee</span><span>🍩 Donuts</span><span>🍝 Pasta</span>
+        <span>🍔 Burgers</span><span>🍕 Pizza</span><span>🍣 Sushi</span><span>🍗 Fried chicken</span><span>🥗 Bowls</span><span>☕ Coffee</span><span>🍩 Donuts</span><span>🍝 Pasta</span>
+      </div>
+    </div>
+
     <div class="welcome-bottom">
-      <p class="eyebrow">YOUR NEXT FAVORITE MEAL</p>
-      <h2>One place. Many delicious choices.</h2>
+      <p class="eyebrow reveal">YOUR NEXT FAVORITE MEAL</p>
+      <h2 class="reveal">One place. <span class="grad-text">Many delicious choices.</span></h2>
       <div class="feature-grid">
-        <article><span>01</span><h3>Choose a restaurant</h3><p>Every restaurant has its own menu and specialties.</p></article>
-        <article><span>02</span><h3>Build your list</h3><p>Add dishes and see your order update instantly.</p></article>
-        <article><span>03</span><h3>Checkout with ease</h3><p>Review every item, delivery detail, and the final price.</p></article>
+        <article class="tilt reveal" style="--i:0"><div class="feature-icon">🍽️</div><span>01</span><h3>Choose a restaurant</h3><p>Every restaurant has its own menu and specialties.</p></article>
+        <article class="tilt reveal" style="--i:1"><div class="feature-icon">🛒</div><span>02</span><h3>Build your list</h3><p>Add dishes and see your order update instantly.</p></article>
+        <article class="tilt reveal" style="--i:2"><div class="feature-icon">🚀</div><span>03</span><h3>Checkout with ease</h3><p>Review every item, delivery detail, and the final price.</p></article>
       </div>
     </div>
   </section>
 
+  <!-- ============ RESTAURANTS ============ -->
   <section id="restaurants-page" class="page hidden">
     <div class="page-kicker">DISCOVER / RESTAURANTS</div>
-    <p class="eyebrow">GOOD FOOD STARTS HERE</p><h1 class="page-title">Find your kind of flavor.</h1>
+    <p class="eyebrow">GOOD FOOD STARTS HERE</p><h1 class="page-title">Find your kind of <span class="grad-text">flavor.</span></h1>
     <p class="muted">Choose a kitchen to explore its own menu. More flavors, more ways to make it yours.</p>
     <div class="restaurant-intro-pills"><span>🍔 Burgers</span><span>🍕 Pizza</span><span>🍗 Fried chicken</span><span>☕ Coffee & treats</span><span>🍣 Sushi</span></div>
     <div id="restaurant-grid" class="restaurant-grid"></div>
   </section>
 
+  <!-- ============ MENU ============ -->
   <section id="menu-page" class="page hidden">
     <div class="page-kicker">CUSTOMER MODE / <span id="menu-restaurant-name">THE MENU</span></div>
     <div class="menu-restaurant-banner" id="menu-restaurant-banner"></div>
@@ -79,23 +120,25 @@
     <button class="back-button" data-page="restaurants">← All restaurants</button>
   </section>
 
+  <!-- ============ LIST (CART) ============ -->
   <section id="list-page" class="page hidden">
     <div class="steps"><span class="current">1 &nbsp; List</span><i></i><span>2 &nbsp; Checkout</span></div>
-    <p class="eyebrow">YOUR PICKS</p><h1 class="page-title">Your delicious list.</h1>
+    <p class="eyebrow">YOUR PICKS</p><h1 class="page-title">Your delicious <span class="grad-text">list.</span></h1>
     <p class="muted">Review your items and adjust quantities before checkout.</p>
     <div id="list-layout" class="cart-layout"></div>
     <button class="back-button" data-page="restaurants">← Keep exploring</button>
   </section>
 
+  <!-- ============ CHECKOUT ============ -->
   <section id="checkout-page" class="page hidden">
     <div class="steps"><span>1 &nbsp; List</span><i></i><span class="current">2 &nbsp; Checkout</span></div>
-    <p class="eyebrow">ALMOST THERE</p><h1 class="page-title">Delivery details & bill.</h1>
+    <p class="eyebrow">ALMOST THERE</p><h1 class="page-title">Delivery details & <span class="grad-text">bill.</span></h1>
     <p class="muted">Complete your delivery details and check every item before placing your demo order.</p>
     <div class="checkout-layout">
       <form id="checkout-form" class="checkout-form">
         <h2>Where should we bring it?</h2>
         <label for="customer-name">Full name *</label><input id="customer-name" type="text" placeholder="Your full name" autocomplete="name" required>
-        <label for="phone">Phone number *</label><input id="phone" type="tel" placeholder="e.g. 01012345678" autocomplete="tel" inputmode="tel" pattern="[0-9+() -]{8,18}" required>
+        <label for="phone">Phone number *</label><input id="phone" type="tel" placeholder="e.g. 01012345678" autocomplete="tel" inputmode="tel" pattern="[0-9+\(\) \-]{8,18}" required>
         <div class="form-two">
           <div><label for="building-number">Building / house number *</label><input id="building-number" type="text" placeholder="Building number" required></div>
           <div><label for="apt-number">Apartment / floor no. *</label><input id="apt-number" type="text" placeholder="Apt / floor" required></div>
@@ -114,12 +157,14 @@
     <button class="back-button" data-page="list">← Edit my list</button>
   </section>
 
+  <!-- ============ SUCCESS ============ -->
   <section id="success-page" class="page hidden">
-    <div class="success-card"><div class="success-icon">✓</div><p class="eyebrow">ORDER CONFIRMED</p><h1>You're all set.</h1><p id="success-message">Your order has been placed.</p><div id="success-bill"></div><button class="primary-button" data-page="restaurants">Explore more restaurants →</button></div>
+    <div class="success-card"><div class="success-icon">✓</div><p class="eyebrow">ORDER CONFIRMED</p><h1>You're all <span class="grad-text">set.</span></h1><p id="success-message">Your order has been placed.</p><div id="success-bill"></div><button class="primary-button" data-page="restaurants">Explore more restaurants →</button></div>
   </section>
 
+  <!-- ============ ADMIN ============ -->
   <section id="admin-page" class="page hidden">
-    <div class="admin-heading"><div><p class="eyebrow">CONTROL CENTER</p><h1 class="page-title">Admin dashboard.</h1><p class="muted">Manage restaurants, menus, and incoming orders.</p></div><button class="back-button" data-page="restaurants">View customer site →</button></div>
+    <div class="admin-heading"><div><p class="eyebrow">CONTROL CENTER</p><h1 class="page-title">Admin <span class="grad-text">dashboard.</span></h1><p class="muted">Manage restaurants, menus, and incoming orders.</p></div><button class="back-button" data-page="restaurants">View customer site →</button></div>
     <div id="admin-stats" class="stats-grid"></div>
     <div class="admin-tabs">
       <button class="admin-tab active" data-admin-tab="orders">Orders</button>
@@ -155,7 +200,8 @@
     </section>
   </section>
 </main>
-<footer><span>© 2026 BURGUR Food Club. Good food. Good company.</span><span>✦ &nbsp; Fresh picks from great kitchens.</span></footer>
+
+<footer><span>© 2026 Akelny Food Club. Good food. Good company.</span><span>✦ &nbsp; Fresh picks from great kitchens.</span></footer>
 <script src="script.js" defer></script>
 </body>
 </html>
