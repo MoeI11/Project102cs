@@ -759,6 +759,7 @@ s {
 }
 
 .bag-btn {
+  flex: none;
   position: relative;
   overflow: hidden;
   display: flex;
