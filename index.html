@@ -2,477 +2,160 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Akelny — Food Delivery</title>
-  <meta name="description" content="Akelny: discover great local kitchens, explore their menus and get your favorites delivered.">
-  <meta name="theme-color" content="#0d4032">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Akelny — Food delivery</title>
+  <meta name="description" content="Order burgers, pizza, chicken, coffee and more from local kitchens. Delivery or pickup.">
+  <meta name="theme-color" content="#0e4b3a">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <!-- three.js r128: last widely-hosted build that still ships the classic global "THREE" file -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
 </head>
 <body>
-<!-- Animated background layers -->
-<div class="bg-blobs" aria-hidden="true"><span></span><span></span><span></span></div>
-<canvas id="bg-webgl" aria-hidden="true"></canvas>
-<div class="cursor-glow" aria-hidden="true"></div>
 
-<div class="scroll-progress" id="scroll-progress"></div>
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<!-- Icon set (used with <svg><use href="#i-name"></svg>) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2L5 8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.5V4h8.5l9 9-8.5 8.5-9-9z"/><circle cx="8" cy="8.5" r="1.5"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="5" rx="1"/><path d="M5 13v8h14v-8M12 8v13"/><path d="M12 8c-1-3-4.5-4.5-5.5-2.5S9 8 12 8zm0 0c1-3 4.5-4.5 5.5-2.5S15 8 12 8z"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-9.2-9.4A4.9 4.9 0 0 1 12 7a4.9 4.9 0 0 1 9.2 3.6C19.5 15.4 12 20 12 20z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h6.5L16 9h-3.5M16 9l2 8M9.5 11.5H13"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21c-3.9 0-7-2.7-7-6.4 0-2.9 1.9-4.8 3.4-6.4 0 2 1 3.1 2.1 3.1 0-3 1-5.9 3.9-7.8 0 3 1.5 4.5 3 6.5 1 1.3 1.6 2.9 1.6 4.6 0 3.8-3.1 6.4-7 6.4z"/></symbol>
+    <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19.5C5 11 10 5 20 4.5 20 14 14.5 19.5 6 19.5"/><path d="M5 19.5l8-8"/></symbol>
+    <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 9.5L5.5 4h13L20 9.5M4 9.5h16V20H4zM9.5 20v-5.5h5V20"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5.5 4H9l1.8 4.6-2.3 1.4a11 11 0 0 0 5.5 5.5l1.4-2.3L20 15v3.5a2 2 0 0 1-2.2 2A15.5 15.5 0 0 1 3.5 6.2 2 2 0 0 1 5.5 4z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M19.5 11.5A7.5 7.5 0 1 1 17.3 6.2M19.5 4v5.5H14"/></symbol>
+    <symbol id="i-percent" viewBox="0 0 24 24"><path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></symbol>
+    <symbol id="i-cash" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7zm0 0l11-3v3"/><path d="M15.5 13.5h2"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3.5 8l4.5 4 4-7 4 7 4.5-4-2 11h-13z"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v5M12 16v.5"/></symbol>
+    <symbol id="i-door" viewBox="0 0 24 24"><path d="M6 21V4h12v17M4 21h16"/><circle cx="14.5" cy="12.5" r=".8"/></symbol>
+    <symbol id="i-fork" viewBox="0 0 24 24"><path d="M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M17 21V3c-2.2 1.5-3 4-3 7 0 2 1 3 3 3"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></symbol>
+    <symbol id="i-spin" viewBox="0 0 24 24"><path d="M4 12h16M4 12l3-3M4 12l3 3M20 12l-3-3M20 12l-3 3"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></symbol>
+  </defs>
+</svg>
 
-<!-- ================= HEADER ================= -->
-<header class="site-header">
-  <div class="header-row">
-    <a class="brand" href="#" data-page="welcome">
-      <span class="brand-mark" aria-hidden="true">A</span>
-      <span class="brand-text"><span>Akelny</span><small>FOOD DELIVERY · أكلني</small></span>
-    </a>
+<!-- WebGL page-transition layer -->
+<canvas id="wipe-gl" aria-hidden="true"></canvas>
 
-    <button class="address-pill" id="address-pill" data-open="address" aria-label="Change delivery address">
-      <span class="pin">📍</span>
-      <span class="address-text"><small id="address-caption">Deliver to</small><strong id="address-label">Set your address</strong></span>
-      <span class="chev">▾</span>
+<header class="topbar" id="topbar">
+  <div class="topbar-inner">
+    <a href="#/" class="logo" aria-label="Akelny home">akelny<i></i></a>
+
+    <button class="addr" data-action="open-address" aria-label="Change delivery address">
+      <svg class="i"><use href="#i-pin"/></svg>
+      <span><small id="addr-caption">Deliver to</small><strong id="addr-label">Choose an address</strong></span>
+      <svg class="i i-sm"><use href="#i-down"/></svg>
     </button>
 
-    <div class="mode-toggle" role="group" aria-label="Order type">
-      <button data-mode="Delivery" class="active">🛵 Delivery</button>
-      <button data-mode="Pickup">🛍️ Pickup</button>
+    <div class="seg mode-seg" role="radiogroup" aria-label="Order type">
+      <span class="seg-thumb"></span>
+      <button role="radio" data-action="mode" data-mode="Delivery">Delivery</button>
+      <button role="radio" data-action="mode" data-mode="Pickup">Pickup</button>
     </div>
 
-    <div class="search-box header-search">
-      <span class="search-icon">⌕</span>
-      <input id="global-search" type="search" placeholder="Search restaurants, dishes, cuisines…" autocomplete="off" aria-label="Search">
-      <div id="global-results" class="search-results hidden"></div>
+    <div class="search" data-search>
+      <svg class="i"><use href="#i-search"/></svg>
+      <input type="search" placeholder="Search food or restaurants" autocomplete="off" aria-label="Search">
+      <div class="search-pop hidden"></div>
     </div>
 
-    <div class="header-actions">
-      <button class="icon-btn" data-page="restaurants" data-preset="favorites" title="Favorites">♡<b id="fav-count">0</b></button>
-      <button class="icon-btn" data-page="orders" title="Orders">🧾<span>Orders</span></button>
-      <button class="icon-btn" data-page="account" title="Account">👤<span>Account</span></button>
-      <button class="admin-link" data-page="admin" title="Admin mode">⚙<span>Admin</span></button>
-      <button class="cart-pill" data-open="cart">🛒 <span>Cart</span><b id="cart-pill-count">0</b></button>
-    </div>
+    <nav class="top-links" aria-label="Main">
+      <a href="#/deals" data-nav="deals"><svg class="i"><use href="#i-tag"/></svg><span>Deals</span></a>
+      <a href="#/rewards" data-nav="rewards"><svg class="i"><use href="#i-gift"/></svg><span>Rewards</span><b id="points-badge">0</b></a>
+      <a href="#/orders" data-nav="orders"><svg class="i"><use href="#i-receipt"/></svg><span>Orders</span></a>
+      <a href="#/account" data-nav="account"><svg class="i"><use href="#i-user"/></svg><span>Account</span></a>
+    </nav>
+
+    <button class="bag-btn" data-action="open-bag" aria-label="Open bag">
+      <svg class="i"><use href="#i-bag"/></svg>
+      <span class="bag-count" id="bag-count">0</span>
+      <strong id="bag-total">$0.00</strong>
+    </button>
   </div>
-
-  <nav class="main-nav">
-    <button class="nav-link active" data-page="welcome">🏠 Home</button>
-    <button class="nav-link" data-page="restaurants" data-preset="all">🍽️ Restaurants</button>
-    <button class="nav-link" data-page="restaurants" data-preset="offers">🏷️ Offers</button>
-    <button class="nav-link" data-page="restaurants" data-preset="cuisine:Coffee">☕ Coffee & treats</button>
-    <button class="nav-link" data-page="restaurants" data-preset="cuisine:Healthy">🥗 Healthy</button>
-    <button class="nav-link" data-page="menu">📋 Menu</button>
-    <button class="nav-link" data-page="list">🛒 List <b id="cart-count">0</b></button>
-    <button class="nav-link" data-page="orders">🧾 Orders</button>
-  </nav>
 </header>
 
-<main>
-  <!-- ================= HOME ================= -->
-  <section id="welcome-page" class="page">
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="eyebrow gold"><span class="pulse-dot"></span> GOOD FOOD. GREAT MOOD.</p>
-        <h1>
-          <span class="line">Big flavor.</span>
-          <span class="line">Good times.</span>
-          <span class="line"><em class="grad-text">Your way.</em></span>
-        </h1>
-        <p class="hero-lead">Discover great local kitchens, explore their menus, and get your favorites delivered to your door.</p>
-
-        <div class="search-box hero-search">
-          <span class="search-icon">⌕</span>
-          <input id="hero-search" type="search" placeholder="What are you craving today?" autocomplete="off" aria-label="Search food">
-          <button class="primary-button" data-search-go="hero-search">Find food <span>→</span></button>
-          <div id="hero-results" class="search-results hidden"></div>
-        </div>
-
-        <div class="hero-stats">
-          <div><strong data-count="restaurants">0</strong><span>Kitchens</span></div>
-          <div><strong data-count="dishes">0</strong><span>Dishes</span></div>
-          <div><strong data-count="offers">0</strong><span>Live offers</span></div>
-        </div>
-      </div>
-
-      <div class="hero-visual" id="hero-visual" role="img" aria-label="Interactive 3D burger">
-        <canvas id="hero-webgl" aria-hidden="true"></canvas>
-        <div class="hero-fallback" aria-hidden="true">🍔</div>
-        <div class="float-chip chip-a">🔥 Fresh off the grill</div>
-        <div class="float-chip chip-b">⚡ Fast delivery</div>
-        <div class="hero-hint">Drag to spin · hover to stack · click to bounce</div>
-      </div>
-    </section>
-
-    <div class="marquee" aria-hidden="true">
-      <div class="marquee-track">
-        <span>🍔 Burgers</span><span>🍕 Pizza</span><span>🍣 Sushi</span><span>🍗 Fried chicken</span><span>🥗 Bowls</span><span>☕ Coffee</span><span>🍩 Donuts</span><span>🍝 Pasta</span>
-        <span>🍔 Burgers</span><span>🍕 Pizza</span><span>🍣 Sushi</span><span>🍗 Fried chicken</span><span>🥗 Bowls</span><span>☕ Coffee</span><span>🍩 Donuts</span><span>🍝 Pasta</span>
-      </div>
-    </div>
-
-    <!-- Cuisine shortcuts -->
-    <div class="section-head reveal">
-      <div><p class="eyebrow">BROWSE BY CRAVING</p><h2>What are you in the mood for?</h2></div>
-    </div>
-    <div id="cuisine-rail" class="cuisine-rail"></div>
-
-    <!-- Promo carousel -->
-    <div class="promo-carousel reveal" id="promo-carousel">
-      <div class="promo-track" id="promo-track"></div>
-      <button class="promo-nav prev" data-promo="-1" aria-label="Previous offer">‹</button>
-      <button class="promo-nav next" data-promo="1" aria-label="Next offer">›</button>
-      <div class="promo-dots" id="promo-dots"></div>
-    </div>
-
-    <!-- Personalised rails (rendered by script.js) -->
-    <div id="home-rails"></div>
-
-    <!-- Membership banner -->
-    <section class="pro-banner reveal">
-      <div>
-        <p class="eyebrow gold">AKELNY PRO</p>
-        <h2>Free delivery on <em class="grad-text">every</em> order.</h2>
-        <p>Join Akelny Pro in this demo to see how a membership removes delivery fees at checkout.</p>
-        <button class="primary-button gold-button" data-page="account">See Akelny Pro <span>→</span></button>
-      </div>
-      <div class="pro-badge" aria-hidden="true">PRO</div>
-    </section>
-
-    <div class="welcome-bottom">
-      <p class="eyebrow reveal">HOW IT WORKS</p>
-      <h2 class="reveal">One place. <span class="grad-text">Many delicious choices.</span></h2>
-      <div class="feature-grid">
-        <article class="tilt reveal" style="--i:0"><div class="feature-icon">🍽️</div><span>01</span><h3>Choose a restaurant</h3><p>Filter by cuisine, rating, delivery time and offers.</p></article>
-        <article class="tilt reveal" style="--i:1"><div class="feature-icon">🛒</div><span>02</span><h3>Customize your order</h3><p>Pick sizes, add extras and leave notes for the kitchen.</p></article>
-        <article class="tilt reveal" style="--i:2"><div class="feature-icon">🛵</div><span>03</span><h3>Track it live</h3><p>Follow your order from the kitchen to your door.</p></article>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= RESTAURANTS ================= -->
-  <section id="restaurants-page" class="page hidden">
-    <div class="page-kicker">DISCOVER / RESTAURANTS</div>
-    <p class="eyebrow">GOOD FOOD STARTS HERE</p><h1 class="page-title">Find your kind of <span class="grad-text">flavor.</span></h1>
-    <p class="muted">Choose a kitchen to explore its own menu. More flavors, more ways to make it yours.</p>
-    <div id="cuisine-chips" class="cuisine-chips"></div>
-
-    <div class="browse-layout">
-      <aside class="filter-panel" id="filter-panel">
-        <div class="filter-head"><h3>Filters</h3><button class="link-button" data-reset-filters>Reset</button></div>
-
-        <h4>Sort by</h4>
-        <label class="radio-row"><input type="radio" name="rsort" value="recommended" checked> Recommended</label>
-        <label class="radio-row"><input type="radio" name="rsort" value="rating"> Top rated</label>
-        <label class="radio-row"><input type="radio" name="rsort" value="eta"> Fastest delivery</label>
-        <label class="radio-row"><input type="radio" name="rsort" value="fee"> Lowest delivery fee</label>
-        <label class="radio-row"><input type="radio" name="rsort" value="min"> Lowest minimum order</label>
-        <label class="radio-row"><input type="radio" name="rsort" value="distance"> Nearest</label>
-
-        <h4>Quick filters</h4>
-        <label class="switch-row"><input type="checkbox" data-rfilter="offers"><span class="switch"></span> 🏷️ Offers</label>
-        <label class="switch-row"><input type="checkbox" data-rfilter="freeDel"><span class="switch"></span> 🛵 Free delivery</label>
-        <label class="switch-row"><input type="checkbox" data-rfilter="rating4"><span class="switch"></span> ⭐ Rated 4.5+</label>
-        <label class="switch-row"><input type="checkbox" data-rfilter="fast"><span class="switch"></span> ⚡ Under 30 min</label>
-        <label class="switch-row"><input type="checkbox" data-rfilter="favorites"><span class="switch"></span> ♡ My favorites</label>
-      </aside>
-
-      <div class="browse-main">
-        <div class="browse-toolbar">
-          <div class="search-box"><span class="search-icon">⌕</span><input id="restaurant-search" type="search" placeholder="Search restaurants or cuisines" aria-label="Search restaurants"></div>
-          <span id="restaurant-count" class="count-pill">0 restaurants</span>
-        </div>
-        <div id="active-filters" class="active-filters"></div>
-        <div id="restaurant-grid" class="restaurant-grid"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= MENU (single restaurant) ================= -->
-  <section id="menu-page" class="page hidden">
-    <div class="page-kicker">CUSTOMER MODE / <span id="menu-restaurant-name">THE MENU</span></div>
-    <div class="menu-restaurant-banner" id="menu-restaurant-banner"></div>
-
-    <div class="menu-layout">
-      <nav class="menu-cats" id="menu-cats" aria-label="Menu categories"></nav>
-
-      <div class="menu-main">
-        <div class="menu-tools">
-          <div class="search-box"><span class="search-icon">⌕</span><input id="search" type="search" placeholder="Search this menu…" aria-label="Search menu"></div>
-          <select id="sort" aria-label="Sort menu"><option value="default">Sort by</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select>
-          <span id="dish-count" class="count-pill">0 dishes</span>
-        </div>
-        <div id="menu-grid" class="menu-grid"></div>
-        <button class="back-button" data-page="restaurants">← All restaurants</button>
-      </div>
-
-      <aside class="menu-cart" id="menu-cart"></aside>
-    </div>
-  </section>
-
-  <!-- ================= LIST (CART PAGE) ================= -->
-  <section id="list-page" class="page hidden">
-    <div class="steps"><span class="current">1 &nbsp; List</span><i></i><span>2 &nbsp; Checkout</span><i></i><span>3 &nbsp; Track</span></div>
-    <p class="eyebrow">YOUR PICKS</p><h1 class="page-title">Your delicious <span class="grad-text">list.</span></h1>
-    <p class="muted">Review your items and adjust quantities before checkout.</p>
-    <div id="list-layout" class="cart-layout"></div>
-    <div id="list-upsell"></div>
-    <button class="back-button" data-page="restaurants">← Keep exploring</button>
-  </section>
-
-  <!-- ================= CHECKOUT ================= -->
-  <section id="checkout-page" class="page hidden">
-    <div class="steps"><span>1 &nbsp; List</span><i></i><span class="current">2 &nbsp; Checkout</span><i></i><span>3 &nbsp; Track</span></div>
-    <p class="eyebrow">ALMOST THERE</p><h1 class="page-title">Checkout & <span class="grad-text">bill.</span></h1>
-    <p class="muted">Complete your details and check every item before placing your demo order.</p>
-    <div class="checkout-layout">
-      <form id="checkout-form" class="checkout-form" novalidate>
-        <input type="hidden" id="fulfilment" value="Delivery">
-
-        <div class="checkout-block">
-          <h2><span class="step-num">1</span> Order type</h2>
-          <div class="segmented" role="group" aria-label="Order type">
-            <button type="button" data-mode="Delivery" class="active">🛵 Delivery</button>
-            <button type="button" data-mode="Pickup">🛍️ Pickup</button>
-          </div>
-          <div id="pickup-info" class="pickup-info hidden"></div>
-        </div>
-
-        <div class="checkout-block" id="address-section">
-          <h2><span class="step-num">2</span> Where should we bring it?</h2>
-          <div id="saved-address-chips" class="saved-address-chips"></div>
-          <div class="form-two">
-            <div><label for="building-number">Building / house number *</label><input id="building-number" type="text" placeholder="Building number" data-delivery-required></div>
-            <div><label for="apt-number">Apartment / floor no. *</label><input id="apt-number" type="text" placeholder="Apt / floor" data-delivery-required></div>
-          </div>
-          <label for="address">Street address *</label><input id="address" type="text" placeholder="Street, area, landmark" autocomplete="street-address" data-delivery-required>
-          <label for="city">City / area *</label><input id="city" type="text" placeholder="City or area" data-delivery-required>
-          <label class="check-row"><input type="checkbox" id="save-address"> Save this address for next time</label>
-        </div>
-
-        <div class="checkout-block">
-          <h2><span class="step-num">3</span> Contact details</h2>
-          <label for="customer-name">Full name *</label><input id="customer-name" type="text" placeholder="Your full name" autocomplete="name" required>
-          <label for="phone">Phone number *</label><input id="phone" type="tel" placeholder="e.g. 01012345678" autocomplete="tel" inputmode="tel" pattern="[0-9+\(\) \-]{8,18}" required>
-        </div>
-
-        <div class="checkout-block">
-          <h2><span class="step-num">4</span> When?</h2>
-          <div class="option-cards two">
-            <label class="option-card"><input type="radio" name="when" value="asap" checked><span>⚡ <strong>As soon as possible</strong><small id="asap-eta">25–35 min</small></span></label>
-            <label class="option-card"><input type="radio" name="when" value="schedule"><span>🗓️ <strong>Schedule for later</strong><small>Pick a time today</small></span></label>
-          </div>
-          <select id="schedule-time" class="hidden" aria-label="Scheduled time"></select>
-        </div>
-
-        <div class="checkout-block">
-          <h2><span class="step-num">5</span> Payment method</h2>
-          <div class="option-cards three">
-            <label class="option-card"><input type="radio" name="payment" value="Cash" checked><span>💵 <strong>Cash</strong><small>Pay on delivery</small></span></label>
-            <label class="option-card"><input type="radio" name="payment" value="Card on delivery"><span>💳 <strong>Card</strong><small>Card machine at the door</small></span></label>
-            <label class="option-card"><input type="radio" name="payment" value="Akelny wallet"><span>👛 <strong>Wallet</strong><small>Demo balance</small></span></label>
-          </div>
-        </div>
-
-        <div class="checkout-block" id="tip-section">
-          <h2><span class="step-num">6</span> Tip your rider</h2>
-          <p class="form-hint-inline">100% of the tip goes to your rider.</p>
-          <div class="tip-row" id="tip-row">
-            <button type="button" data-tip="0">No tip</button>
-            <button type="button" data-tip="1">$1</button>
-            <button type="button" data-tip="2">$2</button>
-            <button type="button" data-tip="3">$3</button>
-            <button type="button" data-tip="5">$5</button>
-          </div>
-        </div>
-
-        <div class="checkout-block">
-          <h2><span class="step-num">7</span> Extras</h2>
-          <label class="switch-row"><input type="checkbox" id="contactless"><span class="switch"></span> 🚪 Contactless delivery — leave at my door</label>
-          <label class="switch-row"><input type="checkbox" id="cutlery"><span class="switch"></span> 🍴 Include cutlery</label>
-          <label for="delivery-notes">Notes for the rider (optional)</label><textarea id="delivery-notes" rows="3" placeholder="Gate code, nearby landmark, etc."></textarea>
-        </div>
-
-        <p class="form-hint">Demo checkout: no real payment is collected. Please use test contact details.</p>
-        <p id="form-error" class="form-error"></p>
-        <button class="primary-button" type="submit">Place order <span>→</span></button>
-      </form>
-      <aside id="checkout-summary" class="summary-card"></aside>
-    </div>
-    <div id="checkout-items" class="checkout-items"></div>
-    <button class="back-button" data-page="list">← Edit my list</button>
-  </section>
-
-  <!-- ================= SUCCESS / LIVE TRACKING ================= -->
-  <section id="success-page" class="page hidden">
-    <div class="track-layout">
-      <div class="success-card">
-        <div class="success-icon">✓</div>
-        <p class="eyebrow">ORDER CONFIRMED</p>
-        <h1>You're all <span class="grad-text">set.</span></h1>
-        <p id="success-message">Your order has been placed.</p>
-        <p id="track-eta" class="track-eta"></p>
-        <div id="track-steps" class="track-steps"></div>
-        <div class="track-map-wrap">
-          <svg class="track-map" id="track-map" viewBox="0 0 600 260" aria-label="Delivery map">
-            <defs>
-              <pattern id="map-grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#e3e0d3" stroke-width="1"/></pattern>
-            </defs>
-            <rect width="600" height="260" rx="18" fill="#f3f1e6"/>
-            <rect width="600" height="260" rx="18" fill="url(#map-grid)"/>
-            <rect x="90" y="30" width="120" height="60" rx="10" fill="#e6ebdd"/>
-            <rect x="330" y="150" width="140" height="70" rx="10" fill="#e6ebdd"/>
-            <rect x="240" y="20" width="80" height="50" rx="10" fill="#efe6cc"/>
-            <path id="track-route" d="M60,205 C150,205 160,95 260,115 S420,215 540,70" fill="none" stroke="#d9d6c8" stroke-width="10" stroke-linecap="round"/>
-            <path id="track-progress" d="M60,205 C150,205 160,95 260,115 S420,215 540,70" fill="none" stroke="#0e4b3a" stroke-width="10" stroke-linecap="round"/>
-            <g transform="translate(60,205)"><circle r="20" fill="#0e4b3a"/><text text-anchor="middle" dy="7" font-size="20">🍔</text></g>
-            <g transform="translate(540,70)"><circle r="20" fill="#d7b96e"/><text text-anchor="middle" dy="7" font-size="20">🏠</text></g>
-            <g id="track-rider"><circle r="17" fill="#fffefa" stroke="#d7b96e" stroke-width="4"/><text text-anchor="middle" dy="6" font-size="17">🛵</text></g>
-          </svg>
-        </div>
-        <div id="success-bill"></div>
-        <div class="success-actions">
-          <button class="ghost-button" data-page="orders">🧾 All my orders</button>
-          <button class="primary-button" data-page="restaurants">Explore more restaurants <span>→</span></button>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= ORDERS ================= -->
-  <section id="orders-page" class="page hidden">
-    <div class="page-kicker">ACCOUNT / ORDERS</div>
-    <p class="eyebrow">YOUR HISTORY</p><h1 class="page-title">My <span class="grad-text">orders.</span></h1>
-    <div class="tabs-row">
-      <button class="tab active" data-orders-tab="active">Active</button>
-      <button class="tab" data-orders-tab="past">Past orders</button>
-    </div>
-    <div id="orders-list" class="orders-list"></div>
-  </section>
-
-  <!-- ================= ACCOUNT ================= -->
-  <section id="account-page" class="page hidden">
-    <div class="page-kicker">ACCOUNT / PROFILE</div>
-    <p class="eyebrow">WELCOME BACK</p><h1 class="page-title">My <span class="grad-text">account.</span></h1>
-    <div class="account-grid">
-      <form id="profile-form" class="panel-card">
-        <h2>Profile</h2>
-        <label for="profile-name">Full name</label><input id="profile-name" type="text" placeholder="Your full name">
-        <label for="profile-phone">Phone number</label><input id="profile-phone" type="tel" placeholder="e.g. 01012345678">
-        <button class="primary-button" type="submit">Save profile</button>
-      </form>
-      <div class="panel-card pro-card" id="pro-card"></div>
-      <div class="panel-card">
-        <div class="panel-heading"><h2>Saved addresses</h2><button class="ghost-button small" data-open="address">+ Add</button></div>
-        <div id="account-addresses"></div>
-      </div>
-      <div class="panel-card">
-        <div class="panel-heading"><h2>Favorites</h2><button class="ghost-button small" data-page="restaurants" data-preset="favorites">View all</button></div>
-        <div id="account-favs"></div>
-        <button class="link-button danger-text" data-reset-demo>Reset all demo data</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= ADMIN ================= -->
-  <section id="admin-page" class="page hidden">
-    <div class="admin-heading"><div><p class="eyebrow">CONTROL CENTER</p><h1 class="page-title">Admin <span class="grad-text">dashboard.</span></h1><p class="muted">Manage restaurants, menus, and incoming orders.</p></div><button class="back-button" data-page="restaurants">View customer site →</button></div>
-    <div id="admin-stats" class="stats-grid"></div>
-    <div class="admin-tabs">
-      <button class="admin-tab active" data-admin-tab="orders">Orders</button>
-      <button class="admin-tab" data-admin-tab="restaurants">Restaurants</button>
-      <button class="admin-tab" data-admin-tab="menu">Menu items</button>
-    </div>
-    <section id="admin-orders-panel" class="admin-panel admin-panel-content"></section>
-    <section id="admin-restaurants-panel" class="admin-panel admin-panel-content hidden">
-      <div class="panel-heading"><h2>Restaurant management</h2><span>ADD / EDIT / REMOVE</span></div>
-      <form id="restaurant-form" class="admin-form">
-        <input type="hidden" id="restaurant-edit-id">
-        <input id="restaurant-name" placeholder="Restaurant name" required>
-        <input id="restaurant-cuisine" placeholder="Cuisine type" required>
-        <input id="restaurant-image" placeholder="Restaurant image URL (https://...)" required>
-        <input id="restaurant-description" placeholder="Short description" required>
-        <input id="restaurant-eta" type="number" min="5" step="1" placeholder="Delivery time in min (blank = auto)">
-        <input id="restaurant-fee" type="number" min="0" step="0.01" placeholder="Delivery fee $ (blank = auto)">
-        <input id="restaurant-min" type="number" min="0" step="0.5" placeholder="Minimum order $ (blank = auto)">
-        <select id="restaurant-promo" aria-label="Restaurant offer">
-          <option value="auto">Offer: automatic (demo)</option>
-          <option value="none">Offer: none</option>
-          <option value="freedel">Offer: free delivery</option>
-          <option value="pct10">Offer: 10% off</option>
-          <option value="pct20">Offer: 20% off</option>
-        </select>
-        <button class="primary-button" type="submit">Save restaurant</button>
-      </form>
-      <div id="admin-restaurants"></div>
-    </section>
-    <section id="admin-menu-panel" class="admin-panel admin-panel-content hidden">
-      <div class="panel-heading"><h2>Menu management</h2><span>ADD / EDIT / REMOVE</span></div>
-      <form id="dish-form" class="admin-form">
-        <input type="hidden" id="dish-edit-id">
-        <select id="dish-restaurant" required aria-label="Restaurant"></select>
-        <input id="dish-name" placeholder="Dish name" required>
-        <select id="dish-category"><option>Appetizers</option><option selected>Main Dishes</option><option>Desserts</option><option>Drinks</option></select>
-        <input id="dish-price" type="number" min="0.01" step="0.01" placeholder="Price" required>
-        <input id="dish-image" placeholder="Dish image URL (https://...)" required>
-        <input id="dish-description" placeholder="Description" required>
-        <button class="primary-button" type="submit">Save menu item</button>
-      </form>
-      <div id="admin-menu"></div>
-    </section>
-  </section>
+<main id="app">
+  <section class="page" id="page-home"></section>
+  <section class="page" id="page-browse"></section>
+  <section class="page" id="page-restaurant"></section>
+  <section class="page" id="page-deals"></section>
+  <section class="page" id="page-rewards"></section>
+  <section class="page" id="page-checkout"></section>
+  <section class="page" id="page-track"></section>
+  <section class="page" id="page-orders"></section>
+  <section class="page" id="page-account"></section>
+  <section class="page" id="page-admin"></section>
 </main>
 
-<!-- ================= OVERLAYS ================= -->
-<!-- Item customisation modal -->
-<div class="modal hidden" id="item-modal" role="dialog" aria-modal="true" aria-label="Customize item">
-  <div class="modal-backdrop" data-close></div>
-  <div class="modal-card item-card" id="item-modal-body"></div>
-</div>
-
-<!-- Address modal -->
-<div class="modal hidden" id="address-modal" role="dialog" aria-modal="true" aria-label="Delivery address">
-  <div class="modal-backdrop" data-close></div>
-  <div class="modal-card">
-    <button class="modal-close" data-close aria-label="Close">✕</button>
-    <p class="eyebrow">DELIVERY ADDRESS</p>
-    <h2>Where should we deliver?</h2>
-    <div id="address-list" class="address-list"></div>
-    <form id="address-form" class="address-form">
-      <h3>Add a new address</h3>
-      <div class="segmented small" id="addr-label-group">
-        <button type="button" data-addr-label="Home" class="active">🏠 Home</button>
-        <button type="button" data-addr-label="Work">💼 Work</button>
-        <button type="button" data-addr-label="Other">📍 Other</button>
-      </div>
-      <input type="hidden" id="addr-label" value="Home">
-      <div class="form-two">
-        <input id="addr-building" placeholder="Building no. *" required>
-        <input id="addr-apt" placeholder="Apt / floor *" required>
-      </div>
-      <input id="addr-street" placeholder="Street, area, landmark *" required>
-      <input id="addr-city" placeholder="City / area *" required>
-      <button class="primary-button" type="submit">Save & deliver here <span>→</span></button>
-    </form>
+<footer class="footer">
+  <div>
+    <a href="#/" class="logo small">akelny<i></i></a>
+    <p>Student project · demo store. Ratings, delivery times, calories and fees are sample data. No real payments.</p>
   </div>
-</div>
-
-<!-- Cart drawer -->
-<div class="drawer hidden" id="cart-drawer" role="dialog" aria-modal="true" aria-label="Your cart">
-  <div class="modal-backdrop" data-close></div>
-  <aside class="drawer-panel">
-    <div class="drawer-head"><h2>Your cart</h2><button class="modal-close" data-close aria-label="Close">✕</button></div>
-    <div id="cart-drawer-body" class="drawer-body"></div>
-  </aside>
-</div>
-
-<!-- Mobile sticky cart bar -->
-<button class="mobile-cart-bar hidden" id="mobile-cart-bar" data-open="cart"></button>
-
-<footer>
-  <span>© 2026 Akelny Food Club. Good food. Good company.</span>
-  <span>Demo project · ratings, times and fees are sample data.</span>
+  <nav>
+    <a href="#/browse">Restaurants</a>
+    <a href="#/deals">Deals</a>
+    <a href="#/rewards">Rewards</a>
+    <a href="#/admin">Admin</a>
+  </nav>
 </footer>
+
+<!-- Mobile tab bar -->
+<nav class="tabbar" aria-label="Mobile">
+  <a href="#/" data-nav="home"><svg class="i"><use href="#i-home"/></svg>Home</a>
+  <a href="#/browse" data-nav="browse"><svg class="i"><use href="#i-grid"/></svg>Browse</a>
+  <a href="#/deals" data-nav="deals"><svg class="i"><use href="#i-tag"/></svg>Deals</a>
+  <a href="#/orders" data-nav="orders"><svg class="i"><use href="#i-receipt"/></svg>Orders</a>
+  <a href="#/account" data-nav="account"><svg class="i"><use href="#i-user"/></svg>Account</a>
+</nav>
+
+<!-- Overlays -->
+<div class="overlay hidden" id="item-sheet" role="dialog" aria-modal="true" aria-label="Item details">
+  <div class="scrim" data-action="close"></div>
+  <div class="sheet item-sheet" id="item-sheet-body"></div>
+</div>
+<div class="overlay hidden" id="address-sheet" role="dialog" aria-modal="true" aria-label="Delivery address">
+  <div class="scrim" data-action="close"></div>
+  <div class="sheet small-sheet" id="address-sheet-body"></div>
+</div>
+<div class="overlay hidden" id="confirm-sheet" role="alertdialog" aria-modal="true">
+  <div class="scrim" data-action="confirm-no"></div>
+  <div class="sheet confirm" id="confirm-body"></div>
+</div>
+<div class="overlay drawer-wrap hidden" id="bag-drawer" role="dialog" aria-modal="true" aria-label="Your bag">
+  <div class="scrim" data-action="close"></div>
+  <aside class="drawer" id="bag-body"></aside>
+</div>
+<a class="float-bag hidden" id="float-bag" href="#/checkout"></a>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <script src="script.js" defer></script>
 </body>
 </html>
