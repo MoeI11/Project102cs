@@ -1,25 +1,39 @@
 /* ==========================================================================
-   AKELNY — Food Delivery · standalone front-end demo
-   Layout & features inspired by Talabat / DoorDash.
-   Sections:
-     1. Data (starter catalog)
-     2. Catalog config (cuisines, add-ons, offers, promo codes)
-     3. State & storage
-     4. Helpers (restaurant meta, pricing, totals)
-     5. Rendering: home, restaurants, menu, item modal, cart, checkout
-     6. Tracking, orders, account, addresses
-     7. Admin
-     8. Events
-     9. Motion & interaction (tilt, cursor glow, reveal, fly-to-cart)
-    10. Three.js / WebGL (hero burger, background particles, confetti)
+   Akelny — food delivery front-end (student project demo)
+   --------------------------------------------------------------------------
+   1. Helpers
+   2. Seed data (restaurants, menus, deals, burger builder)
+   3. Menu options, offers, promo codes, rewards
+   4. State & storage
+   5. Pricing
+   6. Templates
+   7. Pages (home, browse, restaurant, deals, rewards, checkout,
+      tracking, orders, account, admin)
+   8. Bag, item sheet, address sheet, dialogs
+   9. Router + page transitions
+  10. Events
+  11. 3D (three.js): food models, thumbnails, stages, delivery map, wipe
+  12. Boot
    ========================================================================== */
 "use strict";
 
-/* ---------- 1. Data ---------- */
-const money = n => "$" + Number(n || 0).toFixed(2);
+/* ---------- 1. Helpers ---------- */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const money = n => "$" + (Math.round(Number(n || 0) * 100) / 100).toFixed(2);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const icon = (name, cls = "") => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const TAX_RATE = 0.08;
-const STORAGE_PREFIX = "akelny_";
+const POINTS_PER_DOLLAR = 10;
 
+function hash(s){ let h = 2166136261; for (const c of String(s)){ h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; }
+function num(v){ return (v === "" || v == null || isNaN(Number(v))) ? null : Number(v); }
+function initials(name){ return String(name).replace(/[^A-Za-z\s]/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "A"; }
+function uid(p){ return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+/* ---------- 2. Seed data ---------- */
 const starterRestaurants = [
   {id:"r1",name:"Akelny Burger Club",cuisine:"Burgers · American",description:"Smash burgers, loaded fries and creamy shakes.",image:"https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=1000&q=85",active:true},
   {id:"r2",name:"Pasta Bella",cuisine:"Italian · Pasta",description:"Comforting pasta, baked classics and Italian desserts.",image:"https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=1000&q=85",active:true},
@@ -99,1786 +113,2746 @@ const extraDishRows = [
  ["r12","Hash Browns","Appetizers",3,"Crispy golden potato bites.","https://images.unsplash.com/photo-1630384060421-cb20d0e0649d?auto=format&fit=crop&w=900&q=85"]
 ].map((d,i)=>({id:"extra"+(i+1),restaurantId:d[0],name:d[1],category:d[2],price:d[3],description:d[4],image:d[5],available:true}));
 
+// Brand tile colour + signature 3D model for each restaurant
+const BRAND = {
+  r1: {color: "#F6C344", sig: "burger:double"},
+  r2: {color: "#EF6A4C", sig: "pasta"},
+  r3: {color: "#7FC4E8", sig: "sushi:salmon"},
+  r4: {color: "#8CCB7E", sig: "bowl:avocado"},
+  r5: {color: "#F38B6E", sig: "burger:beef"},
+  r6: {color: "#F59A3E", sig: "bucket"},
+  r7: {color: "#4FB3A5", sig: "pizza:pepperoni"},
+  r8: {color: "#9ED9C3", sig: "iced:caramel"},
+  r9: {color: "#E77FA8", sig: "pizza:cheese"},
+  r10: {color: "#E9C58F", sig: "burger:smoky"},
+  r11: {color: "#B6D86B", sig: "sub:bmt"},
+  r12: {color: "#C9A2E6", sig: "donut:chocolate"}
+};
+const TILE_COLORS = ["#F6C344", "#EF6A4C", "#7FC4E8", "#8CCB7E", "#F38B6E", "#F59A3E", "#4FB3A5", "#9ED9C3", "#E77FA8", "#E9C58F", "#B6D86B", "#C9A2E6"];
 
-/* ---------- 2. Catalog config ---------- */
-const CATEGORIES = ["Appetizers", "Main Dishes", "Desserts", "Drinks"];
+const BUILDER_DISH = {
+  id: "build", restaurantId: "r1", name: "Build-your-own burger", category: "Main Dishes", price: 7.5,
+  description: "Choose your bun, patty, cheese, toppings and sauce. Stacked to order.", image: "", available: true, builder: true
+};
+
+const DEALS = [
+  {id: "deal1", restaurantId: "r1", name: "Club combo for two", price: 29.9, was: 38, combo: "burger", description: "2 Club Classics, 2 Golden Hour Fries and 2 drinks."},
+  {id: "deal2", restaurantId: "r5", name: "Family burger box", price: 34, was: 44.5, combo: "burger", description: "4 burgers, 2 large fries, 10 nuggets and 4 drinks."},
+  {id: "deal3", restaurantId: "r6", name: "Bucket night", price: 22, was: 29, combo: "bucket", description: "Original bucket, 2 sides and a 1.5L drink."},
+  {id: "deal4", restaurantId: "r7", name: "Two medium pizzas", price: 21, was: 28, combo: "pizza", description: "Any two medium pizzas with garlic bread."},
+  {id: "deal5", restaurantId: "r9", name: "Pan pizza feast", price: 26, was: 33, combo: "pizza", description: "Large pan pizza, cheesy bites and 2 drinks."},
+  {id: "deal6", restaurantId: "r8", name: "Coffee & muffin", price: 8, was: 9.5, combo: "coffee", description: "Any regular latte with a blueberry muffin."},
+  {id: "deal7", restaurantId: "r12", name: "Half dozen donuts", price: 11, was: 15, combo: "donut", description: "6 glazed and chocolate donuts."},
+  {id: "deal8", restaurantId: "r10", name: "Flame-grilled duo", price: 19.5, was: 25, combo: "burger", description: "2 flame-grilled burgers, onion rings and 2 shakes."}
+].map(d => ({...d, category: "Deals", image: "", available: true}));
+
+const SEED_RESTAURANTS = [...starterRestaurants, ...extraRestaurants].map(r => ({...r, color: BRAND[r.id]?.color}));
+const SEED_DISHES = [...starterDishes, ...extraDishRows, BUILDER_DISH, ...DEALS];
+
+const CATEGORIES = ["Deals", "Main Dishes", "Appetizers", "Desserts", "Drinks"];
 
 const CUISINES = [
-  {name: "Burgers",    emoji: "🍔", match: /burger/},
-  {name: "Pizza",      emoji: "🍕", match: /pizza/},
-  {name: "Chicken",    emoji: "🍗", match: /chicken/},
-  {name: "Coffee",     emoji: "☕", match: /coffee|espresso/},
-  {name: "Sushi",      emoji: "🍣", match: /sushi|japanese/},
-  {name: "Pasta",      emoji: "🍝", match: /pasta|italian/},
-  {name: "Healthy",    emoji: "🥗", match: /healthy|salad|bowl/},
-  {name: "Sandwiches", emoji: "🥪", match: /sandwich|\bsubs?\b/},
-  {name: "Desserts",   emoji: "🍩", match: /donut|dessert|bakery|sweet/}
+  {name: "Burgers", model: "burger:beef", match: /burger/},
+  {name: "Pizza", model: "pizza:pepperoni", match: /pizza/},
+  {name: "Chicken", model: "bucket", match: /chicken/},
+  {name: "Coffee", model: "coffee:hot", match: /coffee|espresso/},
+  {name: "Sushi", model: "sushi:salmon", match: /sushi|japanese/},
+  {name: "Pasta", model: "pasta", match: /pasta|italian/},
+  {name: "Healthy", model: "bowl:avocado", match: /healthy|salad|bowl/},
+  {name: "Sandwiches", model: "sub:bmt", match: /sandwich|\bsubs?\b/},
+  {name: "Desserts", model: "donut:glazed", match: /donut|dessert|bakery|sweet/}
 ];
 
-const SIZES = [{id: "regular", label: "Regular", price: 0}, {id: "large", label: "Large", price: 2}];
-const ADDONS = {
-  "Main Dishes": [{id: "cheese", label: "Extra cheese", price: 1}, {id: "protein", label: "Double protein", price: 3}, {id: "spicy", label: "Make it spicy", price: 0}, {id: "side", label: "Fries on the side", price: 2.5}],
-  "Appetizers":  [{id: "dip", label: "Extra dip", price: 0.75}, {id: "cheese", label: "Cheese sauce", price: 1}, {id: "spicy", label: "Spicy seasoning", price: 0}],
-  "Desserts":    [{id: "scoop", label: "Extra ice-cream scoop", price: 1.5}, {id: "choc", label: "Chocolate drizzle", price: 0.5}, {id: "nuts", label: "Crushed nuts", price: 0.75}],
-  "Drinks":      [{id: "shot", label: "Extra shot", price: 0.8}, {id: "oat", label: "Oat milk", price: 0.6}, {id: "syrup", label: "Vanilla syrup", price: 0.5}, {id: "noice", label: "No ice", price: 0}]
-};
+/* --- Which 3D model represents a dish (keyword based, works for admin-added dishes too) --- */
+function modelOf(d){
+  if (d.builder) return "burger:build";
+  if (d.category === "Deals") return "combo:" + (d.combo || "burger");
+  const n = d.name.toLowerCase();
+  const t = re => re.test(n);
+  if (t(/shake/)) return "shake:" + (t(/straw/) ? "strawberry" : t(/choc/) ? "chocolate" : "vanilla");
+  if (t(/latte|coffee|cappuccino|matcha|espresso/)) return t(/iced/) ? "iced:" + (t(/matcha/) ? "matcha" : t(/caramel/) ? "caramel" : "coffee") : "coffee:hot";
+  if (t(/juice|lemonade|lemon drink|iced tea|pepsi|cola|soda|water/)) return "soda:" + (t(/pepsi|cola/) ? "cola" : t(/tea/) ? "tea" : t(/juice|orange/) ? "orange" : "lemon");
+  if (t(/donut/)) return "donut:" + (t(/choc/) ? "chocolate" : t(/pink|straw/) ? "pink" : "glazed");
+  if (t(/cookie/)) return "cookie";
+  if (t(/muffin/)) return "muffin";
+  if (t(/brownie|lava|sweet finish|pie|cake/)) return "cake:" + (t(/pie/) ? "pie" : "brownie");
+  if (t(/sundae|yogurt|tiramisu|ice cream/)) return "sundae:" + (t(/yogurt/) ? "berry" : t(/tiramisu/) ? "tiramisu" : "chocolate");
+  if (t(/onion rings/)) return "rings";
+  if (t(/fries|hash brown/)) return "fries:" + (t(/loaded/) ? "loaded" : t(/hash/) ? "hash" : "plain");
+  if (t(/bucket/)) return "bucket";
+  if (t(/wings|drumstick/)) return "wings";
+  if (t(/nugget|popcorn chicken|tenders/)) return "nuggets";
+  if (t(/pizza|margherita/)) return "pizza:" + (t(/pepperoni/) ? "pepperoni" : t(/bbq/) ? "bbq" : t(/four cheese|pan|cheese/) ? "cheese" : "margherita");
+  if (t(/garlic bread|cheesy bites|cinnamon|breadstick/)) return "bread:" + (t(/cinnamon/) ? "cinnamon" : "garlic");
+  if (t(/roll|sushi|maki/)) return "sushi:" + (t(/shrimp|tempura/) ? "shrimp" : "salmon");
+  if (t(/alfredo|pasta|spaghetti|penne/)) return "pasta";
+  if (t(/\bsub\b|b\.m\.t|delite|wrap/)) return "sub:" + (t(/teriyaki/) ? "teriyaki" : t(/veggie/) ? "veggie" : "bmt");
+  if (t(/edamame/)) return "bowl:edamame";
+  if (t(/bowl|salad|coleslaw|slaw/)) return "bowl:" + (t(/slaw/) ? "slaw" : "avocado");
+  if (t(/chick|chicken burger|chicken sandwich/)) return "burger:chicken";
+  if (t(/burger|whopper|classic|smoky|big mac/)) return "burger:" + (t(/smoky|whopper|flame/) ? "smoky" : t(/big mac|club classic|double/) ? "double" : "beef");
+  return {"Drinks": "soda:cola", "Desserts": "cake:brownie", "Appetizers": "fries:plain"}[d.category] || "burger:beef";
+}
+const kindOf = d => modelOf(d).split(":")[0];
 
-// Restaurant offers (shown on cards, applied automatically at checkout)
-const PROMOS = {
+function restaurantModel(r){
+  if (BRAND[r.id]) return BRAND[r.id].sig;
+  const c = (r.cuisine + " " + r.name).toLowerCase();
+  const hit = CUISINES.find(x => x.match.test(c));
+  return hit ? hit.model : "burger:beef";
+}
+function restaurantColor(r){ return r.color || TILE_COLORS[hash(r.id) % TILE_COLORS.length]; }
+
+/* --- Sample nutrition & tags --- */
+const KCAL = {burger: 640, fries: 380, rings: 410, pizza: 1080, bread: 340, bucket: 1550, nuggets: 420, wings: 520, shake: 540, coffee: 140, iced: 190, soda: 160, donut: 260, cookie: 220, muffin: 420, cake: 470, sundae: 340, sushi: 320, pasta: 780, bowl: 430, sub: 480, combo: 1380};
+const VEG_KINDS = ["fries", "rings", "bread", "shake", "coffee", "iced", "soda", "donut", "cookie", "muffin", "cake", "sundae", "pasta"];
+function dishInfo(d){
+  const m = modelOf(d), kind = m.split(":")[0], v = m.split(":")[1];
+  const base = KCAL[kind] || 450;
+  const kcal = num(d.kcal) ?? Math.round((base + (hash(d.id) % 120) - 60) / 10) * 10 + (v === "double" ? 220 : 0);
+  const veg = d.veg ?? (VEG_KINDS.includes(kind) || ["margherita", "cheese", "avocado", "edamame", "slaw", "veggie"].includes(v));
+  const spicy = /spicy|hot|jalape|chili|bbq/.test((d.name + " " + d.description).toLowerCase());
+  return {model: m, kind, kcal, veg, spicy};
+}
+
+/* ---------- 3. Menu options, offers, promo codes, rewards ---------- */
+const opt = (id, label, price = 0, def = false) => ({id, label, price, def});
+const DRINK_CHOICES = [opt("cola", "Cola"), opt("orange", "Orange juice"), opt("lemonade", "Lemonade"), opt("water", "Water")];
+const G = {
+  meal: {id: "meal", title: "Make it a meal", type: "one", options: [opt("none", "Just the item"), opt("meal", "Meal · fries & drink", 3.5), opt("large", "Large meal · large fries & drink", 4.75)]},
+  mealDrink: {id: "drink", title: "Meal drink", type: "one", showIf: ["meal", ["meal", "large"]], options: DRINK_CHOICES},
+  burgerExtras: {id: "extras", title: "Extras", type: "many", max: 4, options: [opt("cheese", "Extra cheese", 1), opt("patty", "Extra patty", 3), opt("jalapeno", "Jalapeños", 0.5), opt("bacon", "Beef bacon", 1.5), opt("egg", "Fried egg", 1)]},
+  remove: {id: "remove", title: "Remove", type: "many", options: [opt("onion", "No onion"), opt("pickles", "No pickles"), opt("tomato", "No tomato"), opt("sauce", "No sauce")]},
+  subExtras: {id: "extras", title: "Extras", type: "many", options: [opt("cheese", "Extra cheese", 1), opt("meat", "Double meat", 3), opt("avocado", "Avocado", 1.5)]},
+  dips: {id: "dips", title: "Dipping sauces", type: "many", max: 2, options: [opt("ketchup", "Ketchup"), opt("garlic", "Garlic mayo"), opt("bbq", "BBQ"), opt("chili", "Sweet chili"), opt("ranch", "Ranch")]},
+  sideSize: {id: "size", title: "Size", type: "one", options: [opt("regular", "Regular"), opt("large", "Large", 1.5)]},
+  pizzaSize: {id: "size", title: "Size", type: "one", options: [opt("medium", "Medium · 8 slices"), opt("large", "Large · 10 slices", 4), opt("family", "Family · 12 slices", 7)]},
+  crust: {id: "crust", title: "Crust", type: "one", options: [opt("classic", "Classic"), opt("thin", "Thin & crispy"), opt("stuffed", "Cheese-stuffed", 2)]},
+  drinkSize: {id: "size", title: "Size", type: "one", options: [opt("regular", "Regular"), opt("large", "Large", 1)]},
+  ice: {id: "ice", title: "Ice", type: "one", options: [opt("regular", "Regular ice"), opt("light", "Light ice"), opt("none", "No ice")]},
+  milk: {id: "milk", title: "Milk", type: "one", options: [opt("whole", "Whole"), opt("skimmed", "Skimmed"), opt("oat", "Oat", 0.6), opt("almond", "Almond", 0.6)]},
+  coffeeAdd: {id: "add", title: "Add-ons", type: "many", options: [opt("shot", "Extra shot", 0.8), opt("vanilla", "Vanilla syrup", 0.5), opt("caramel", "Caramel drizzle", 0.5)]},
+  dessertAdd: {id: "add", title: "Extras", type: "many", options: [opt("scoop", "Extra scoop", 1.5), opt("choc", "Chocolate sauce", 0.5), opt("nuts", "Crushed nuts", 0.75)]},
+  sushiPieces: {id: "pieces", title: "Pieces", type: "one", options: [opt("6", "6 pieces"), opt("12", "12 pieces", 6)]},
+  sushiAdd: {id: "add", title: "On the side", type: "many", options: [opt("wasabi", "Extra wasabi"), opt("ginger", "Pickled ginger"), opt("soy", "Low-sodium soy")]},
+  protein: {id: "protein", title: "Add protein", type: "one", options: [opt("none", "No thanks"), opt("chicken", "Grilled chicken", 3), opt("salmon", "Salmon", 4), opt("tofu", "Tofu", 2)]},
+  comboDrinks: {id: "drinks", title: "Drinks", type: "one", options: [opt("cola", "Cola"), opt("lemonade", "Lemonade"), opt("tea", "Iced tea")]},
+  // burger builder
+  bun: {id: "bun", title: "Bun", type: "one", options: [opt("brioche", "Brioche"), opt("sesame", "Sesame"), opt("potato", "Potato")]},
+  patty: {id: "patty", title: "Patty", type: "one", options: [opt("beef", "Beef"), opt("chicken", "Crispy chicken")]},
+  patties: {id: "patties", title: "How many", type: "one", options: [opt("1", "Single"), opt("2", "Double", 3), opt("3", "Triple", 5.5)]},
+  cheese: {id: "cheese", title: "Cheese", type: "one", options: [opt("1", "Cheddar", 0, true), opt("0", "No cheese"), opt("2", "Double cheddar", 0.8)]},
+  toppings: {id: "toppings", title: "Toppings", type: "many", options: [opt("lettuce", "Lettuce", 0, true), opt("tomato", "Tomato", 0, true), opt("onion", "Red onion"), opt("pickles", "Pickles", 0, true), opt("jalapeno", "Jalapeños", 0.5), opt("bacon", "Beef bacon", 1.5)]},
+  sauce: {id: "sauce", title: "Sauce", type: "one", options: [opt("house", "House sauce"), opt("bbq", "Smoky BBQ"), opt("garlic", "Garlic mayo"), opt("spicy", "Spicy mayo"), opt("none", "No sauce")]}
+};
+const BUILDER_GROUPS = [G.bun, G.patty, G.patties, G.cheese, G.toppings, G.sauce];
+
+function groupsFor(d){
+  if (d.builder) return BUILDER_GROUPS;
+  const [kind, v] = modelOf(d).split(":");
+  switch (kind){
+    case "burger": return [G.meal, G.mealDrink, G.burgerExtras, G.remove];
+    case "sub": return [G.meal, G.mealDrink, G.subExtras, G.remove];
+    case "bucket": case "nuggets": case "wings": case "bread": return [G.dips];
+    case "fries": case "rings": return [G.sideSize, G.dips];
+    case "pizza": return [G.pizzaSize, G.crust];
+    case "soda": return [G.drinkSize, G.ice];
+    case "shake": return [G.drinkSize];
+    case "coffee": return [G.drinkSize, G.milk, G.coffeeAdd];
+    case "iced": return [G.drinkSize, G.milk, G.ice, G.coffeeAdd];
+    case "cake": case "sundae": return [G.dessertAdd];
+    case "sushi": return [G.sushiPieces, G.sushiAdd];
+    case "pasta": case "bowl": return v === "slaw" || v === "edamame" ? [] : [G.protein];
+    case "combo": return [G.comboDrinks];
+    default: return [];
+  }
+}
+function defaultSel(d){
+  const sel = {};
+  groupsFor(d).forEach(g => {
+    if (g.type === "one") sel[g.id] = [(g.options.find(o => o.def) || g.options[0]).id];
+    else sel[g.id] = g.options.filter(o => o.def).map(o => o.id);
+  });
+  return sel;
+}
+function groupVisible(g, sel){ return !g.showIf || (sel[g.showIf[0]] || []).some(x => g.showIf[1].includes(x)); }
+
+// Restaurant offers shown on cards and applied automatically
+const OFFERS = {
   freedel: {type: "freedel", label: "Free delivery"},
-  pct10:   {type: "pct", value: 10, label: "10% off your order"},
-  pct20:   {type: "pct", value: 20, label: "20% off your order"}
+  pct10: {type: "pct", value: 10, label: "10% off"},
+  pct20: {type: "pct", value: 20, label: "20% off"}
 };
-
-// Promo codes typed at checkout
 const PROMO_CODES = {
-  AKELNY20: {label: "20% off (max $8)", calc: sub => Math.min(sub * 0.2, 8)},
+  AKELNY20: {label: "20% off, up to $8", min: 15, calc: sub => Math.min(sub * 0.2, 8)},
   WELCOME5: {label: "$5 off orders over $20", min: 20, calc: () => 5},
-  FREEDEL:  {label: "Free delivery", freeDelivery: true, calc: () => 0}
+  FREEDEL: {label: "Free delivery", freeDelivery: true, calc: () => 0}
 };
-
-const PROMO_SLIDES = [
-  {eyebrow: "LIMITED OFFER", title: "20% off your order", text: "Use this code at checkout. Maximum discount $8.", code: "AKELNY20", emoji: "🍔"},
-  {eyebrow: "FREE DELIVERY", title: "Delivery's on us", text: "Free delivery on any order with this code.", code: "FREEDEL", emoji: "🛵"},
-  {eyebrow: "AKELNY PRO", title: "Free delivery, every time", text: "Join Akelny Pro (demo) and skip delivery fees on every order.", page: "account", emoji: "👑"},
-  {eyebrow: "NEW HERE?", title: "$5 off orders over $20", text: "A little welcome gift for your first order.", code: "WELCOME5", emoji: "🎁"}
+const REWARDS = [
+  {id: "rw-drink", title: "Free drink", note: "Up to $3 off", pts: 200, value: 3, model: "soda:cola"},
+  {id: "rw-del", title: "Free delivery", note: "On your next order", pts: 250, freeDelivery: true, model: "combo:burger"},
+  {id: "rw-fries", title: "Free fries", note: "Up to $4.50 off", pts: 300, value: 4.5, model: "fries:plain"},
+  {id: "rw-dessert", title: "Free dessert", note: "Up to $6 off", pts: 450, value: 6, model: "donut:pink"},
+  {id: "rw-burger", title: "Free burger", note: "Up to $12 off orders over $20", pts: 900, value: 12, min: 20, model: "burger:double"}
 ];
+const TIERS = [{name: "Bronze", at: 0}, {name: "Silver", at: 1000}, {name: "Gold", at: 2500}, {name: "Platinum", at: 5000}];
 
 const FLOW = ["Received", "Preparing", "On the way", "Completed"];
-const STAGE_SECONDS = [0, 15, 40, 85]; // demo speed: an order is "delivered" ~85s after placing it
+const STAGE_SECONDS = [0, 15, 40, 90]; // demo speed: "delivered" about 90 seconds after ordering
+const RIDERS = ["Omar", "Youssef", "Mariam", "Karim", "Salma", "Hassan"];
 
-/* ---------- 3. State & storage ---------- */
-function load(key, fallback){
-  try{ const v = JSON.parse(localStorage.getItem(STORAGE_PREFIX + key)); return v ?? fallback; }
-  catch{ return fallback; }
+/* ---------- 4. State & storage ---------- */
+const STORE_KEY = "akelny_v3_state";
+const DEFAULT_STATE = () => ({
+  restaurants: SEED_RESTAURANTS.map(r => ({...r})),
+  dishes: SEED_DISHES.map(d => ({...d})),
+  orders: [],
+  bag: {rid: null, lines: []},          // lines: {key, dishId, qty, sel, note}
+  favs: [],
+  addresses: [],
+  addrId: null,
+  profile: {name: "", phone: "", pro: false},
+  mode: "Delivery",
+  promo: null,
+  reward: null,
+  tip: 1,
+  points: 350,
+  lifetime: 350,
+  pointsLog: [{text: "Welcome bonus", pts: 350, date: new Date().toLocaleDateString()}]
+});
+
+function loadState(){
+  const base = DEFAULT_STATE();
+  try{
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (!saved || typeof saved !== "object") return base;
+    const s = {...base, ...saved};
+    // add any new seed restaurants/dishes without overwriting admin edits
+    SEED_RESTAURANTS.forEach(r => { if (!s.restaurants.some(x => x.id === r.id)) s.restaurants.push({...r}); });
+    SEED_DISHES.forEach(d => { if (!s.dishes.some(x => x.id === d.id)) s.dishes.push({...d}); });
+    if (!s.bag || !Array.isArray(s.bag.lines)) s.bag = {rid: null, lines: []};
+    if (!s.profile) s.profile = base.profile;
+    return s;
+  } catch { return base; }
 }
-let restaurants = load("restaurants", starterRestaurants);
-let dishes = load("dishes", starterDishes);
-// Merge the expanded starter catalog into existing browser storage without overwriting admin edits.
-for (const r of [...starterRestaurants, ...extraRestaurants]) if (!restaurants.some(x => x.id === r.id)) restaurants.push(r);
-for (const d of [...starterDishes, ...extraDishRows]) if (!dishes.some(x => x.id === d.id)) dishes.push(d);
-let orders = load("orders", []);
-let favorites = load("favorites", []);
-let addresses = load("addresses", []);
-let selectedAddressId = load("selectedAddress", null);
-let profile = load("profile", {name: "", phone: "", pro: false});
-let mode = load("mode", "Delivery");
-let appliedPromo = load("promo", null);
-let tip = load("tip", 1);
-let selectedRestaurant = localStorage.getItem(STORAGE_PREFIX + "selectedRestaurant") || "r1";
+let S = loadState();
+function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch {} }
 
-// Cart = { restaurantId, lines: [{key, dishId, qty, size, addons, note}] }
-let cart = load("cart", null);
-if (!cart || !Array.isArray(cart.lines)){
-  // migrate the old {dishId: qty} format
-  const old = cart && typeof cart === "object" ? cart : {};
-  const lines = Object.entries(old).filter(([, v]) => typeof v === "number")
-    .map(([dishId, qty]) => ({key: lineKey(dishId, "regular", [], ""), dishId, qty, size: "regular", addons: [], note: ""}));
-  cart = {restaurantId: lines.length ? (dishes.find(d => d.id === lines[0].dishId)?.restaurantId || null) : null, lines};
-}
+const restaurant = id => S.restaurants.find(r => r.id === id);
+const dish = id => S.dishes.find(d => d.id === id);
+const liveRestaurants = () => S.restaurants.filter(r => r.active);
+const menuOf = rid => S.dishes.filter(d => d.restaurantId === rid && d.available);
+const selectedAddress = () => S.addresses.find(a => a.id === S.addrId) || null;
 
-let currentPage = "welcome";
-let currentPreset = "all";
-let activeAdminTab = "orders";
-let ordersTab = "active";
-let trackingOrderId = null;
-let trackTimer = null;
-let itemState = null;
-let rFilters = freshFilters();
-
-function freshFilters(){ return {q: "", cuisine: "All", sort: "recommended", offers: false, freeDel: false, rating4: false, fast: false, favorites: false}; }
-
-const $ = s => document.querySelector(s);
-const $$ = s => document.querySelectorAll(s);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-
-function save(){
-  const data = {restaurants, dishes, orders, cart, favorites, addresses, selectedAddress: selectedAddressId, profile, mode, promo: appliedPromo, tip};
-  for (const [k, v] of Object.entries(data)) localStorage.setItem(STORAGE_PREFIX + k, JSON.stringify(v));
-  localStorage.setItem(STORAGE_PREFIX + "selectedRestaurant", selectedRestaurant);
-}
-
-/* ---------- 4. Helpers ---------- */
-const restaurant = id => restaurants.find(r => r.id === id);
-const dish = id => dishes.find(d => d.id === id);
-const currentDishes = () => dishes.filter(d => d.restaurantId === selectedRestaurant);
-const activeRestaurants = () => restaurants.filter(r => r.active);
-const num = v => (v === "" || v == null || isNaN(Number(v))) ? null : Number(v);
-const initials = name => String(name).replace(/[^A-Za-z\s]/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "A";
-
-function hash(s){ let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
-
-// Sample delivery data per restaurant (deterministic, overridable from Admin)
+/* Sample delivery data per restaurant: deterministic, overridable in Admin */
 function meta(r){
   const h = hash(r.id);
-  const autoPromo = ["pct20", "freedel", null, "pct10", null, null][h % 6];
-  const promoKey = (r.promo === undefined || r.promo === "auto") ? autoPromo : (r.promo === "none" ? null : r.promo);
-  const baseRating = 4.1 + (h % 9) / 10, baseCount = 80 + (h % 900);
-  const rated = orders.filter(o => o.restaurantId === r.id && o.rating);
+  const autoOffer = ["pct20", "freedel", null, "pct10", null, null][h % 6];
+  const offerKey = (r.offer === undefined || r.offer === "auto") ? autoOffer : (r.offer === "none" ? null : r.offer);
+  const baseRating = 4.1 + (h % 9) / 10, baseCount = 120 + (h % 900);
+  const rated = S.orders.filter(o => o.rid === r.id && o.rating);
   const rating = (baseRating * baseCount + rated.reduce((s, o) => s + o.rating, 0)) / (baseCount + rated.length);
   const eta = num(r.eta) ?? 15 + (h % 6) * 5;
   return {
-    rating, ratingCount: baseCount + rated.length,
-    eta, etaLabel: `${eta}–${eta + 10} min`,
-    fee: num(r.deliveryFee) ?? [0.99, 1.49, 1.99, 2.49, 0][h % 5],
-    minOrder: num(r.minOrder) ?? [5, 8, 10, 12][h % 4],
-    distance: 0.6 + (h % 45) / 10,
-    promo: promoKey ? PROMOS[promoKey] : null
+    rating, count: baseCount + rated.length, eta, etaLabel: `${eta}–${eta + 10} min`,
+    fee: num(r.fee) ?? [0.99, 1.49, 1.99, 2.49, 0][(h >> 3) % 5],
+    min: num(r.min) ?? [5, 8, 10, 12][(h >> 5) % 4],
+    km: 0.6 + (h % 45) / 10,
+    offer: offerKey ? OFFERS[offerKey] : null
+  };
+}
+function feeFor(r){
+  const m = meta(r);
+  if (S.mode === "Pickup" || S.profile.pro || m.offer?.type === "freedel") return 0;
+  return m.fee;
+}
+
+/* ---------- 5. Pricing ---------- */
+function lineKey(dishId, sel, note){
+  const parts = Object.keys(sel).sort().map(k => k + "=" + [...sel[k]].sort().join("+"));
+  return dishId + "|" + parts.join("&") + "|" + (note || "").trim().toLowerCase();
+}
+function unitPrice(d, sel){
+  let p = d.price;
+  groupsFor(d).forEach(g => {
+    if (!groupVisible(g, sel)) return;
+    (sel[g.id] || []).forEach(id => { p += g.options.find(o => o.id === id)?.price || 0; });
+  });
+  return Math.max(0, p);
+}
+function selLabel(d, sel, note){
+  const out = [];
+  groupsFor(d).forEach(g => {
+    if (!groupVisible(g, sel)) return;
+    const chosen = (sel[g.id] || []).map(id => g.options.find(o => o.id === id)).filter(Boolean);
+    if (g.type === "one"){
+      const first = g.options.find(o => o.def) || g.options[0];
+      if (chosen[0] && (chosen[0].id !== first.id || d.builder)) out.push(chosen[0].label);
+    } else chosen.forEach(o => out.push(o.label));
+  });
+  if (note) out.push(`“${note}”`);
+  return out.join(" · ");
+}
+
+function bagRows(){
+  return S.bag.lines.map(l => {
+    const d = dish(l.dishId);
+    if (!d) return null;
+    const unit = unitPrice(d, l.sel);
+    return {line: l, dish: d, unit, total: unit * l.qty};
+  }).filter(Boolean);
+}
+const bagCount = () => S.bag.lines.reduce((s, l) => s + l.qty, 0);
+const dishQty = id => S.bag.lines.filter(l => l.dishId === id).reduce((s, l) => s + l.qty, 0);
+
+function totals(){
+  const rows = bagRows();
+  const sub = rows.reduce((s, x) => s + x.total, 0);
+  const r = restaurant(S.bag.rid), m = r ? meta(r) : null;
+  const pickup = S.mode === "Pickup";
+  const baseFee = m && !pickup ? m.fee : 0;
+  let fee = baseFee, feeNote = "";
+  if (fee && S.profile.pro){ fee = 0; feeNote = "Akelny Pro"; }
+  if (fee && m.offer?.type === "freedel"){ fee = 0; feeNote = "Restaurant offer"; }
+  const offer = m?.offer?.type === "pct" ? sub * m.offer.value / 100 : 0;
+
+  let promo = 0, promoNote = "";
+  const code = S.promo && PROMO_CODES[S.promo];
+  if (code){
+    if (code.min && sub < code.min) promoNote = `Add ${money(code.min - sub)} more to use ${S.promo}`;
+    else { promo = code.calc(sub - offer); if (code.freeDelivery && fee){ fee = 0; feeNote = S.promo; } }
+  }
+  let reward = 0, rewardNote = "";
+  const rw = REWARDS.find(x => x.id === S.reward);
+  if (rw){
+    if (rw.min && sub < rw.min) rewardNote = `${rw.title} needs a ${money(rw.min)} order`;
+    else if (rw.freeDelivery){ if (fee){ fee = 0; feeNote = "Reward"; } }
+    else reward = rw.value;
+  }
+  const afterOffer = Math.max(0, sub - offer);
+  promo = Math.min(promo, afterOffer);
+  reward = Math.min(reward, afterOffer - promo);
+  const taxable = Math.max(0, sub - offer - promo - reward);
+  const service = sub ? clamp(sub * 0.03, 0.5, 3) : 0;
+  const tip = pickup || !sub ? 0 : S.tip;
+  const tax = taxable * TAX_RATE;
+  const total = sub ? taxable + fee + service + tip + tax : 0;
+  const min = m ? m.min : 0;
+  return {
+    rows, sub, r, m, offer, offerLabel: m?.offer?.label, promo, promoNote, reward, rewardNote, rewardObj: rw,
+    baseFee, fee, feeNote, service, tip, tax, total, min, short: sub ? Math.max(0, min - sub) : 0,
+    earn: Math.floor(taxable * POINTS_PER_DOLLAR)
   };
 }
 
-function effectiveFee(r){
-  const m = meta(r);
-  if (mode === "Pickup" || profile.pro || m.promo?.type === "freedel") return 0;
-  return m.fee;
+/* ---------- 6. Templates ---------- */
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+// A 3D-rendered food image. Falls back to the photo URL, then to a coloured tile.
+function thumb(model, fallback = "", cls = ""){
+  const src = F3D.thumbIfReady(model);
+  return `<img class="thumb ${cls}" alt="" draggable="false" data-model="${esc(model)}" data-fallback="${esc(fallback || "")}" src="${src || BLANK}">`;
 }
+
+function offerBadge(m){ return m.offer ? `<span class="badge-offer">${icon("percent")}${esc(m.offer.label)}</span>` : ""; }
 function feeText(r){
-  if (mode === "Pickup") return "🛍️ Pickup";
-  const f = effectiveFee(r);
-  return f ? `🛵 ${money(f)}` : `<span class="free">🛵 Free delivery</span>`;
-}
-const matchesCuisine = (r, name) => {
-  if (name === "All") return true;
-  const c = CUISINES.find(x => x.name === name);
-  return !c || c.match.test((r.cuisine + " " + r.name + " " + r.description).toLowerCase());
-};
-
-function lineKey(dishId, size, addons, note){ return [dishId, size, [...addons].sort().join(","), note.trim().toLowerCase()].join("|"); }
-function addonList(d){ return ADDONS[d.category] || []; }
-function unitPrice(line, d){
-  const sz = SIZES.find(s => s.id === line.size)?.price || 0;
-  const adds = (line.addons || []).reduce((s, id) => s + (addonList(d).find(a => a.id === id)?.price || 0), 0);
-  return d.price + sz + adds;
-}
-function optionsLabel(line, d){
-  const parts = [];
-  if (line.size === "large") parts.push("Large");
-  (line.addons || []).forEach(id => { const a = addonList(d).find(x => x.id === id); if (a) parts.push(a.label); });
-  if (line.note) parts.push(`“${line.note}”`);
-  return parts.join(" · ");
+  if (S.mode === "Pickup") return `${icon("store")}Pickup`;
+  const f = feeFor(r);
+  return f ? `${icon("bike")}${money(f)}` : `<em class="free">${icon("bike")}Free</em>`;
 }
 
-const cartRows = () => cart.lines.map(line => {
-  const d = dish(line.dishId);
-  return d ? {line, dish: d, qty: line.qty, unit: unitPrice(line, d), total: unitPrice(line, d) * line.qty} : null;
-}).filter(Boolean);
-const itemCount = () => cart.lines.reduce((a, l) => a + l.qty, 0);
-
-function totals(){
-  const rows = cartRows();
-  const sub = rows.reduce((s, x) => s + x.total, 0);
-  const r = restaurant(cart.restaurantId), m = r ? meta(r) : null;
-  const pickup = mode === "Pickup";
-  const baseFee = m && !pickup ? m.fee : 0;
-  let fee = baseFee, feeReason = "";
-  if (fee && profile.pro){ fee = 0; feeReason = "Akelny Pro"; }
-  if (fee && m.promo?.type === "freedel"){ fee = 0; feeReason = "Restaurant offer"; }
-  const offer = m?.promo?.type === "pct" ? sub * m.promo.value / 100 : 0;
-  let promoDisc = 0, promoNote = "";
-  const code = appliedPromo && PROMO_CODES[appliedPromo];
-  if (code){
-    if (code.min && sub < code.min) promoNote = `Add ${money(code.min - sub)} more to use ${appliedPromo}.`;
-    else {
-      promoDisc = code.calc(sub - offer);
-      if (code.freeDelivery && fee){ fee = 0; feeReason = appliedPromo; }
-    }
-  }
-  promoDisc = Math.min(promoDisc, Math.max(0, sub - offer));
-  const service = sub ? Math.min(3, Math.max(0.5, sub * 0.03)) : 0;
-  const tipAmt = pickup || !sub ? 0 : tip;
-  const taxable = Math.max(0, sub - offer - promoDisc);
-  const taxAmt = taxable * TAX_RATE;
-  const total = sub ? taxable + fee + service + tipAmt + taxAmt : 0;
-  const minOrder = m ? m.minOrder : 0;
-  return {rows, sub, offer, offerLabel: m?.promo?.label, promoDisc, promoNote, baseFee, fee, feeReason, service, tip: tipAmt, tax: taxAmt, total, minOrder, short: sub ? Math.max(0, minOrder - sub) : 0, restaurant: r, meta: m};
-}
-// kept for compatibility with the original API
-const subtotal = () => totals().sub;
-const tax = () => totals().tax;
-const total = () => totals().total;
-
-function toast(message){
-  const el = $("#toast"); if (!el) return;
-  el.textContent = message; el.classList.add("show");
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove("show"), 2600);
-}
-
-function updateCounts(){
-  const n = itemCount();
-  $("#cart-count").textContent = n;
-  $("#cart-pill-count").textContent = n;
-  $("#fav-count").textContent = favorites.length;
-  const bar = $("#mobile-cart-bar");
-  const showBar = n > 0 && ["welcome", "restaurants", "menu"].includes(currentPage);
-  bar.classList.toggle("hidden", !showBar);
-  if (showBar) bar.innerHTML = `<span><b>${n}</b>View cart</span><span>${money(totals().sub)} →</span>`;
-}
-
-function selectedAddress(){ return addresses.find(a => a.id === selectedAddressId) || null; }
-function updateAddressLabel(){
-  const a = selectedAddress();
-  if (mode === "Pickup"){
-    $("#address-caption").textContent = "Pickup mode";
-    $("#address-label").textContent = "Collect from the restaurant";
-  } else {
-    $("#address-caption").textContent = a ? `Deliver to · ${a.label}` : "Deliver to";
-    $("#address-label").textContent = a ? `${a.street}, ${a.city}` : "Set your address";
-  }
-}
-
-/* ---------- 5. Rendering ---------- */
-function showPage(page, preset){
-  if (page === "menu" && !restaurant(selectedRestaurant)) selectedRestaurant = activeRestaurants()[0]?.id || "";
-  if (page === "restaurants" && preset) applyPreset(preset);
-  closeOverlays();
-  hideSearchResults();
-  clearInterval(trackTimer);
-  currentPage = page;
-  $$(".page").forEach(p => p.classList.add("hidden"));
-  const target = $("#" + page + "-page");
-  if (target){
-    target.classList.remove("hidden", "page-enter");
-    void target.offsetWidth; // restart the entrance animation
-    target.classList.add("page-enter");
-  }
-  $$(".nav-link").forEach(b => {
-    const match = b.dataset.page === page && (page !== "restaurants" || (b.dataset.preset || "all") === currentPreset);
-    b.classList.toggle("active", match);
-  });
-  if (page === "welcome") renderHome();
-  if (page === "restaurants") renderRestaurants();
-  if (page === "menu") renderMenu();
-  if (page === "list") renderList();
-  if (page === "checkout") renderCheckout();
-  if (page === "success"){ renderTracking(true); trackTimer = setInterval(() => renderTracking(false), 1000); }
-  if (page === "orders") renderOrders();
-  if (page === "account") renderAccount();
-  if (page === "admin") renderAdmin();
-  updateCounts();
-  Akelny3D.setHeroActive(page === "welcome");
-  window.scrollTo({top: 0, behavior: reduceMotion ? "auto" : "smooth"});
-}
-
-function applyPreset(preset){
-  rFilters = freshFilters();
-  currentPreset = preset;
-  if (preset === "offers") rFilters.offers = true;
-  if (preset === "favorites") rFilters.favorites = true;
-  if (preset.startsWith("cuisine:")) rFilters.cuisine = preset.slice(8);
-}
-
-function rerenderCurrent(){
-  const fn = {welcome: renderHome, restaurants: renderRestaurants, menu: renderMenu, list: renderList, checkout: renderCheckout}[currentPage];
-  if (fn) fn();
-  if (!$("#cart-drawer").classList.contains("hidden")) renderDrawer();
-  updateCounts();
-}
-
-/* --- Cards --- */
-function restaurantCardHTML(r, i){
-  const m = meta(r), fav = favorites.includes(r.id);
+function restaurantCard(r){
+  const m = meta(r), fav = S.favs.includes(r.id);
   return `
-  <article class="restaurant-card tilt" style="--i:${i}" data-restaurant="${esc(r.id)}">
-    <div class="card-media">
-      <img src="${esc(r.image)}" alt="${esc(r.name)}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=80'">
-      ${m.promo ? `<span class="promo-tag">🏷️ ${esc(m.promo.label)}</span>` : ""}
-      <button class="fav-btn ${fav ? "on" : ""}" data-fav="${esc(r.id)}" aria-label="${fav ? "Remove from" : "Add to"} favorites">${fav ? "♥" : "♡"}</button>
+  <a class="r-card rv" href="#/r/${esc(r.id)}" style="--tile:${restaurantColor(r)}">
+    <div class="r-tile">
+      <span class="tile-letter">${esc(initials(r.name))}</span>
+      ${thumb(restaurantModel(r), r.image, "r-thumb")}
+      ${offerBadge(m)}
+      <button class="fav ${fav ? "on" : ""}" data-action="fav" data-id="${esc(r.id)}" aria-pressed="${fav}" aria-label="Save ${esc(r.name)}">${icon("heart")}</button>
     </div>
-    <div class="restaurant-info">
-      <span class="logo-badge">${esc(initials(r.name))}</span>
-      <span class="eta-badge">${m.eta}–${m.eta + 10}<small>MIN</small></span>
-      <h3>${esc(r.name)}</h3>
-      <p class="cuisine-line">${esc(r.cuisine)}</p>
-      <div class="meta-row"><span class="star">★ ${m.rating.toFixed(1)}</span><span>(${m.ratingCount}+)</span><span>${feeText(r)}</span><span>Min ${money(m.minOrder)}</span><span>📍 ${m.distance.toFixed(1)} km</span></div>
+    <div class="r-body">
+      <div class="r-title"><h3>${esc(r.name)}</h3><span class="rating">${icon("star")}${m.rating.toFixed(1)}</span></div>
+      <p class="r-cuisine">${esc(r.cuisine)}</p>
+      <p class="r-meta"><span>${icon("clock")}${S.mode === "Pickup" ? "Ready in " + m.eta + " min" : m.etaLabel}</span><span>${feeText(r)}</span><span>Min ${money(m.min)}</span></p>
+    </div>
+  </a>`;
+}
+
+function stepperHTML(d){
+  const q = dishQty(d.id);
+  if (!q) return `<button class="add-btn" data-action="quick-add" data-id="${esc(d.id)}" aria-label="Add ${esc(d.name)}">${icon("plus")}</button>`;
+  return `<div class="stepper" role="group" aria-label="${esc(d.name)} quantity">
+    <button data-action="dish-dec" data-id="${esc(d.id)}" aria-label="Remove one">${icon(q === 1 ? "trash" : "minus")}</button>
+    <span>${q}</span>
+    <button data-action="quick-add" data-id="${esc(d.id)}" aria-label="Add one">${icon("plus")}</button></div>`;
+}
+
+function dishCard(d, opts = {}){
+  const info = dishInfo(d), r = restaurant(d.restaurantId);
+  return `
+  <article class="d-card rv" data-action="open-item" data-id="${esc(d.id)}" tabindex="0">
+    <div class="d-text">
+      <h4>${esc(d.name)}</h4>
+      <div class="d-tags">
+        ${opts.popular ? `<span class="tag hot">${icon("flame")}Popular</span>` : ""}
+        ${d.builder ? `<span class="tag new">Customise</span>` : ""}
+        ${info.veg ? `<span class="tag veg">${icon("leaf")}Veg</span>` : ""}
+        ${info.spicy ? `<span class="tag spicy">${icon("flame")}Spicy</span>` : ""}
+      </div>
+      <p>${esc(d.description)}</p>
+      <div class="d-price"><strong>${d.builder ? "from " : ""}${money(d.price)}</strong>${d.was ? `<s>${money(d.was)}</s>` : ""}<span class="kcal">${info.kcal} kcal</span></div>
+    </div>
+    <div class="d-media" style="--tile:${r ? restaurantColor(r) : "#F6C344"}">
+      ${thumb(info.model, d.image)}
+      <div class="stepper-slot" data-stepper="${esc(d.id)}">${stepperHTML(d)}</div>
     </div>
   </article>`;
 }
 
-function dishCardHTML(d, i, popular){
+function dealCard(d){
+  const r = restaurant(d.restaurantId); if (!r) return "";
+  const save = d.was ? Math.round((1 - d.price / d.was) * 100) : 0;
   return `
-  <article class="dish-card tilt" style="--i:${i}" data-item="${esc(d.id)}">
-    <div class="dish-content">
-      ${popular ? '<span class="popular-tag">🔥 POPULAR</span>' : ""}
-      <span class="dish-category">${esc(d.category)}</span>
+  <article class="deal-card rv" data-action="open-item" data-id="${esc(d.id)}" tabindex="0" style="--tile:${restaurantColor(r)}">
+    <div class="deal-media">${thumb(dishInfo(d).model, d.image)}${save ? `<span class="save">Save ${save}%</span>` : ""}</div>
+    <div class="deal-body">
+      <p class="deal-from">${esc(r.name)}</p>
       <h3>${esc(d.name)}</h3>
-      <p class="dish-description">${esc(d.description)}</p>
-      <span class="dish-price">${money(d.price)}</span>
-    </div>
-    <div class="dish-image">
-      <img src="${esc(d.image)}" alt="${esc(d.name)}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=900&q=80'">
-      <span class="qty-badge hidden" data-qty-badge="${esc(d.id)}"></span>
-      <button class="add-button" data-add="${esc(d.id)}" aria-label="Quick add ${esc(d.name)}">＋</button>
+      <p class="deal-desc">${esc(d.description)}</p>
+      <div class="deal-foot">
+        <div class="d-price"><strong>${money(d.price)}</strong>${d.was ? `<s>${money(d.was)}</s>` : ""}</div>
+        <div class="stepper-slot" data-stepper="${esc(d.id)}">${stepperHTML(d)}</div>
+      </div>
     </div>
   </article>`;
 }
 
-function railHTML(id, title, sub, items, preset){
+function rail(id, title, sub, items, link){
   if (!items.length) return "";
   return `
-  <div class="section-head reveal revealed">
-    <div><h2>${title}</h2>${sub ? `<p class="sub">${sub}</p>` : ""}</div>
-    <div class="rail-arrows">
-      ${preset ? `<button class="ghost-button small" style="width:auto;border-radius:999px;font-size:12px" data-page="restaurants" data-preset="${preset}">See all</button>` : ""}
-      <button data-rail-scroll="${id}:-1" aria-label="Scroll left">‹</button><button data-rail-scroll="${id}:1" aria-label="Scroll right">›</button>
+  <section class="rail-block">
+    <div class="sec-head">
+      <div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ""}</div>
+      <div class="sec-actions">
+        ${link ? `<a class="link" href="${link}">See all</a>` : ""}
+        <button class="round" data-action="rail" data-target="${id}" data-dir="-1" aria-label="Scroll left">${icon("left")}</button>
+        <button class="round" data-action="rail" data-target="${id}" data-dir="1" aria-label="Scroll right">${icon("right")}</button>
+      </div>
     </div>
-  </div>
-  <div class="rail" id="${id}">${items.join("")}</div>`;
+    <div class="rail" id="${id}">${items.join("")}</div>
+  </section>`;
 }
 
-/* --- Home --- */
-let promoIndex = 0, promoTimer = null, promoHover = false;
+function emptyState(iconName, title, text, cta){
+  return `<div class="empty rv"><div class="empty-ico">${icon(iconName)}</div><h3>${title}</h3>${text ? `<p>${text}</p>` : ""}${cta || ""}</div>`;
+}
+
+function segHTML(name, options, value, action){
+  return `<div class="seg" role="radiogroup"><span class="seg-thumb"></span>${options.map(([v, label]) =>
+    `<button type="button" role="radio" aria-checked="${v === value}" class="${v === value ? "on" : ""}" data-action="${action}" data-${name}="${esc(v)}">${label}</button>`).join("")}</div>`;
+}
+
+/* ---------- 7. Pages ---------- */
+let HB = {sel: defaultSel(BUILDER_DISH), qty: 1};   // home burger builder state
+
 function renderHome(){
-  $("#cuisine-rail").innerHTML = CUISINES.map((c, i) =>
-    `<button class="cuisine-tile" style="--i:${i}" data-cuisine="${c.name}"><span class="bubble">${c.emoji}</span>${c.name}</button>`).join("");
+  const el = $("#page-home");
+  const a = selectedAddress();
+  const live = liveRestaurants();
+  const dealOfDay = S.dishes.find(d => d.id === "deal1" && d.available) || S.dishes.find(d => d.category === "Deals" && d.available);
+  const first = (S.profile.name || "").split(" ")[0];
 
-  if (!$("#promo-track").children.length){
-    $("#promo-track").innerHTML = PROMO_SLIDES.map(s => `
-      <div class="promo-slide">
-        <div><p class="eyebrow">${s.eyebrow}</p><h3>${s.title}</h3><p>${s.text}</p>
-        ${s.code ? `<button class="code-chip" data-copy-code="${s.code}">🏷️ ${s.code} · Apply</button>` : `<button class="primary-button gold-button" data-page="${s.page}">Learn more <span>→</span></button>`}</div>
-        <div class="promo-emoji">${s.emoji}</div>
-      </div>`).join("");
-    $("#promo-dots").innerHTML = PROMO_SLIDES.map((_, i) => `<button data-promo-dot="${i}" aria-label="Offer ${i + 1}"></button>`).join("");
-    goPromo(0);
-  }
-
-  const list = activeRestaurants();
-  const cards = arr => arr.map((r, i) => restaurantCardHTML(r, i));
-  let html = "";
-
-  // Order again
-  const seen = new Set(), again = [];
-  for (const o of orders){
-    const r = restaurant(o.restaurantId);
-    if (r && r.active && !seen.has(r.id)){ seen.add(r.id); again.push({o, r}); }
+  const again = [];
+  const seen = new Set();
+  for (const o of S.orders){
+    const r = restaurant(o.rid);
+    if (r && r.active && !seen.has(r.id)){ seen.add(r.id); again.push(o); }
     if (again.length >= 6) break;
   }
-  html += railHTML("rail-again", "Order again", "Your recent kitchens, one tap away.", again.map(({o, r}, i) => `
-    <article class="restaurant-card reorder-card tilt" style="--i:${i}" data-restaurant="${esc(r.id)}">
-      <div class="card-media"><img src="${esc(r.image)}" alt="${esc(r.name)}" loading="lazy"></div>
-      <div class="restaurant-info"><span class="logo-badge">${esc(initials(r.name))}</span><h3>${esc(r.name)}</h3><p>${o.items.map(it => `${esc(it.name)} ×${it.qty}`).join(" · ")}</p><button class="primary-button" data-reorder="${o.id}">↻ Reorder · ${money(o.total)}</button></div>
-    </article>`), null);
 
-  const favList = list.filter(r => favorites.includes(r.id));
-  html += railHTML("rail-favs", "Your favorites ♥", "", cards(favList), "favorites");
-  html += railHTML("rail-offers", "Offers for you 🏷️", "Discounts and free delivery, applied automatically.", cards(list.filter(r => meta(r).promo)), "offers");
-  html += railHTML("rail-fast", "Fastest delivery ⚡", "Hot food, short wait.", cards([...list].sort((a, b) => meta(a).eta - meta(b).eta).slice(0, 8)), null);
-  html += railHTML("rail-top", "Top rated ⭐", "Loved by the Akelny community.", cards([...list].sort((a, b) => meta(b).rating - meta(a).rating).slice(0, 8)), null);
-  $("#home-rails").innerHTML = html;
-  animateHeroCounts();
+  el.innerHTML = `
+  <section class="hero">
+    <div class="hero-copy">
+      <h1>${first ? `Hungry, ${esc(first)}?` : "What are you craving?"}</h1>
+      <p class="hero-sub">${S.mode === "Pickup" ? `${icon("store")} Pickup mode · skip the delivery fee` : a ? `${icon("pin")} Delivering to ${esc(a.street)}, ${esc(a.city)}` : `${icon("pin")} <button class="linkish" data-action="open-address">Add your address</button> to see delivery times`}</p>
+      <div class="search big" data-search>
+        ${icon("search")}
+        <input type="search" placeholder="Burgers, pizza, iced latte…" autocomplete="off" aria-label="Search food">
+        <div class="search-pop hidden"></div>
+      </div>
+      <div class="quick">
+        <a href="#/browse?f=fast">${icon("bolt")}Under 30 min</a>
+        <a href="#/browse?f=freeDel">${icon("bike")}Free delivery</a>
+        <a href="#/browse?f=offers">${icon("percent")}Offers</a>
+        <a href="#/browse?sort=rating">${icon("star")}Top rated</a>
+      </div>
+    </div>
+    ${dealOfDay ? `
+    <div class="hero-deal" data-action="open-item" data-id="${esc(dealOfDay.id)}" style="--tile:${restaurantColor(restaurant(dealOfDay.restaurantId))}">
+      <div class="hero-deal-art">${thumb(dishInfo(dealOfDay).model, "", "big")}</div>
+      <div class="hero-deal-info">
+        <span class="pill-gold">Deal of the day</span>
+        <h3>${esc(dealOfDay.name)}</h3>
+        <p>${esc(restaurant(dealOfDay.restaurantId)?.name || "")}</p>
+        <div class="d-price"><strong>${money(dealOfDay.price)}</strong>${dealOfDay.was ? `<s>${money(dealOfDay.was)}</s>` : ""}</div>
+      </div>
+    </div>` : ""}
+  </section>
+
+  <nav class="cats" aria-label="Cuisines">
+    ${CUISINES.map((c, i) => `<a class="cat rv" style="--d:${i}" href="#/browse?cuisine=${encodeURIComponent(c.name)}"><span class="cat-tile">${thumb(c.model)}</span><span>${c.name}</span></a>`).join("")}
+  </nav>
+
+  <div class="offers">
+    <article class="offer o-green rv">
+      <div><h3>20% off your order</h3><p>Up to $8 on orders over $15.</p><button class="btn light" data-action="apply-code" data-code="AKELNY20">Use AKELNY20</button></div>
+      ${thumb("combo:burger", "", "offer-art")}
+    </article>
+    <article class="offer o-gold rv">
+      <div><h3>Delivery's on us</h3><p>Free delivery on any order.</p><button class="btn dark" data-action="apply-code" data-code="FREEDEL">Use FREEDEL</button></div>
+      ${thumb("fries:plain", "", "offer-art")}
+    </article>
+    <article class="offer o-red rv">
+      <div><h3>${S.points} points to spend</h3><p>Swap them for free fries, drinks or a burger.</p><a class="btn light" href="#/rewards">See rewards</a></div>
+      ${thumb("donut:pink", "", "offer-art")}
+    </article>
+  </div>
+
+  <section class="builder rv" id="builder">
+    <div class="builder-stage" style="--tile:#F6C344">
+      <div class="gl-slot" data-gl="builder"></div>
+      ${thumb("burger:build", "", "stage-fallback")}
+      <span class="stage-hint">${icon("spin")}Drag to spin · hover to see the layers</span>
+    </div>
+    <div class="builder-panel">
+      <p class="muted-sm">${icon("store")}Akelny Burger Club</p>
+      <h2>Build your own burger</h2>
+      <div id="builder-groups"></div>
+      <div class="builder-foot">
+        <div class="builder-price"><strong id="build-price"></strong><small id="build-kcal"></small></div>
+        <div class="stepper light" role="group" aria-label="Quantity">
+          <button data-action="build-qty" data-d="-1" aria-label="Less">${icon("minus")}</button><span id="build-qty">1</span><button data-action="build-qty" data-d="1" aria-label="More">${icon("plus")}</button>
+        </div>
+        <button class="btn primary grow" data-action="build-add">${icon("bag")}Add to bag</button>
+      </div>
+    </div>
+  </section>
+
+  ${rail("rail-again", "Order again", "One tap to get your usual.", again.map(o => {
+    const r = restaurant(o.rid);
+    return `<article class="again-card rv" style="--tile:${restaurantColor(r)}">
+      <div class="again-art">${thumb(restaurantModel(r), r.image)}</div>
+      <div><h4>${esc(r.name)}</h4><p>${o.items.map(i => `${i.qty}× ${esc(i.name)}`).join(", ")}</p>
+      <button class="btn small primary" data-action="reorder" data-id="${o.id}">${icon("redo")}Reorder · ${money(o.total)}</button></div>
+    </article>`;
+  }), "#/orders")}
+  ${rail("rail-deals", "Deals near you", "Combos and bundles, already discounted.", S.dishes.filter(d => d.category === "Deals" && d.available && restaurant(d.restaurantId)?.active).map(dealCard), "#/deals")}
+  ${rail("rail-fast", "Fastest near you", "", [...live].sort((x, y) => meta(x).eta - meta(y).eta).slice(0, 8).map(restaurantCard), "#/browse?sort=eta")}
+  ${rail("rail-top", "Top rated", "", [...live].sort((x, y) => meta(y).rating - meta(x).rating).slice(0, 8).map(restaurantCard), "#/browse?sort=rating")}
+  ${rail("rail-free", "Free delivery", "", live.filter(r => feeFor(r) === 0).map(restaurantCard), "#/browse?f=freeDel")}
+  `;
+  renderBuilderControls();
+  F3D.mountBuilder();
 }
 
-function goPromo(i){
-  const n = PROMO_SLIDES.length;
-  promoIndex = (i + n) % n;
-  $("#promo-track").style.transform = `translateX(${-promoIndex * 100}%)`;
-  $$("#promo-dots button").forEach((b, k) => b.classList.toggle("active", k === promoIndex));
+function renderBuilderControls(){
+  const box = $("#builder-groups"); if (!box) return;
+  box.innerHTML = BUILDER_GROUPS.map(g => `
+    <div class="b-group">
+      <h4>${g.title}${g.type === "many" ? " <small>pick any</small>" : ""}</h4>
+      <div class="chips">${g.options.map(o => {
+        const on = (HB.sel[g.id] || []).includes(o.id);
+        return `<button class="chip ${on ? "on" : ""}" aria-pressed="${on}" data-action="build-opt" data-g="${g.id}" data-o="${o.id}">${g.type === "many" ? (on ? icon("check") : icon("plus")) : ""}${esc(o.label)}${o.price ? ` <small>+${money(o.price)}</small>` : ""}</button>`;
+      }).join("")}</div>
+    </div>`).join("");
+  $("#build-price").textContent = money(unitPrice(BUILDER_DISH, HB.sel) * HB.qty);
+  const p = Number(HB.sel.patties[0]), c = Number(HB.sel.cheese[0]);
+  $("#build-kcal").textContent = `about ${520 + (p - 1) * 240 + c * 110 + HB.sel.toppings.length * 15 + (HB.sel.toppings.includes("bacon") ? 90 : 0)} kcal`;
+  $("#build-qty").textContent = HB.qty;
 }
-function startPromoAutoplay(){
-  clearInterval(promoTimer);
-  if (reduceMotion) return;
-  promoTimer = setInterval(() => { if (!promoHover && currentPage === "welcome" && !document.hidden) goPromo(promoIndex + 1); }, 5000);
+
+/* --- Browse --- */
+let BROWSE = {q: "", cuisine: "All", sort: "recommended", offers: false, freeDel: false, fast: false, top: false, favs: false};
+function renderBrowse(rt){
+  const p = rt.params;
+  BROWSE = {q: p.get("q") || "", cuisine: p.get("cuisine") || "All", sort: p.get("sort") || "recommended", offers: false, freeDel: false, fast: false, top: false, favs: false};
+  (p.get("f") || "").split(",").filter(Boolean).forEach(k => { if (k in BROWSE) BROWSE[k] = true; });
+
+  $("#page-browse").innerHTML = `
+    <div class="page-head">
+      <h1>Restaurants</h1>
+      <p id="browse-count"></p>
+    </div>
+    <nav class="cats small" aria-label="Cuisines">
+      <button class="cat ${BROWSE.cuisine === "All" ? "on" : ""}" data-action="browse-cuisine" data-c="All"><span class="cat-tile all">${icon("grid")}</span><span>All</span></button>
+      ${CUISINES.map(c => `<button class="cat ${BROWSE.cuisine === c.name ? "on" : ""}" data-action="browse-cuisine" data-c="${c.name}"><span class="cat-tile">${thumb(c.model)}</span><span>${c.name}</span></button>`).join("")}
+    </nav>
+    <div class="toolbar">
+      <div class="search field">${icon("search")}<input id="browse-q" type="search" placeholder="Search restaurants or dishes" value="${esc(BROWSE.q)}" aria-label="Search restaurants"></div>
+      <label class="select">${icon("sliders")}<select id="browse-sort" aria-label="Sort">
+        ${[["recommended", "Recommended"], ["rating", "Top rated"], ["eta", "Fastest"], ["fee", "Lowest delivery fee"], ["min", "Lowest minimum"], ["km", "Nearest"]].map(([v, l]) => `<option value="${v}" ${BROWSE.sort === v ? "selected" : ""}>${l}</option>`).join("")}
+      </select></label>
+    </div>
+    <div class="filter-chips">
+      ${[["offers", "percent", "Offers"], ["freeDel", "bike", "Free delivery"], ["fast", "bolt", "Under 30 min"], ["top", "star", "Rated 4.5+"], ["favs", "heart", "Saved"]].map(([k, ic, l]) =>
+        `<button class="fchip ${BROWSE[k] ? "on" : ""}" aria-pressed="${BROWSE[k]}" data-action="browse-filter" data-k="${k}">${icon(ic)}${l}</button>`).join("")}
+    </div>
+    <div class="r-grid" id="browse-grid"></div>`;
+  renderBrowseGrid();
 }
-
-/* --- Restaurants listing --- */
-function renderRestaurants(){
-  // sync controls with state
-  $$('[name="rsort"]').forEach(r => r.checked = r.value === rFilters.sort);
-  $$("[data-rfilter]").forEach(c => c.checked = !!rFilters[c.dataset.rfilter]);
-  const s = $("#restaurant-search"); if (document.activeElement !== s) s.value = rFilters.q;
-
-  $("#cuisine-chips").innerHTML = [{name: "All", emoji: "🍽️"}, ...CUISINES].map(c =>
-    `<button class="chip ${rFilters.cuisine === c.name ? "active" : ""}" data-cuisine="${c.name}">${c.emoji} ${c.name}</button>`).join("");
-
-  const q = rFilters.q.trim().toLowerCase();
-  let list = activeRestaurants().filter(r => {
+function renderBrowseGrid(){
+  const q = BROWSE.q.trim().toLowerCase();
+  const list = liveRestaurants().filter(r => {
     const m = meta(r);
-    if (!matchesCuisine(r, rFilters.cuisine)) return false;
-    if (q){
-      const menuText = dishes.filter(d => d.restaurantId === r.id).map(d => d.name).join(" ");
-      if (!(r.name + " " + r.cuisine + " " + r.description + " " + menuText).toLowerCase().includes(q)) return false;
+    if (BROWSE.cuisine !== "All"){
+      const c = CUISINES.find(x => x.name === BROWSE.cuisine);
+      if (c && !c.match.test((r.cuisine + " " + r.name + " " + r.description).toLowerCase())) return false;
     }
-    if (rFilters.offers && !m.promo) return false;
-    if (rFilters.freeDel && effectiveFee(r) !== 0) return false;
-    if (rFilters.rating4 && m.rating < 4.5) return false;
-    if (rFilters.fast && m.eta + 10 > 30) return false;
-    if (rFilters.favorites && !favorites.includes(r.id)) return false;
+    if (q){
+      const text = (r.name + " " + r.cuisine + " " + r.description + " " + menuOf(r.id).map(d => d.name).join(" ")).toLowerCase();
+      if (!text.includes(q)) return false;
+    }
+    if (BROWSE.offers && !m.offer) return false;
+    if (BROWSE.freeDel && feeFor(r) !== 0) return false;
+    if (BROWSE.fast && m.eta + 10 > 30) return false;
+    if (BROWSE.top && m.rating < 4.5) return false;
+    if (BROWSE.favs && !S.favs.includes(r.id)) return false;
     return true;
   });
   const by = {
-    recommended: (a, b) => (!!meta(b).promo - !!meta(a).promo) || (meta(b).rating - meta(a).rating),
+    recommended: (a, b) => (!!meta(b).offer - !!meta(a).offer) || meta(b).rating - meta(a).rating,
     rating: (a, b) => meta(b).rating - meta(a).rating,
     eta: (a, b) => meta(a).eta - meta(b).eta,
-    fee: (a, b) => effectiveFee(a) - effectiveFee(b),
-    min: (a, b) => meta(a).minOrder - meta(b).minOrder,
-    distance: (a, b) => meta(a).distance - meta(b).distance
-  }[rFilters.sort];
+    fee: (a, b) => feeFor(a) - feeFor(b),
+    min: (a, b) => meta(a).min - meta(b).min,
+    km: (a, b) => meta(a).km - meta(b).km
+  }[BROWSE.sort] || (() => 0);
   list.sort(by);
-
-  $("#restaurant-count").textContent = `${list.length} restaurant${list.length === 1 ? "" : "s"}`;
-  const labels = {offers: "🏷️ Offers", freeDel: "🛵 Free delivery", rating4: "⭐ 4.5+", fast: "⚡ Under 30 min", favorites: "♡ Favorites"};
-  const chips = Object.keys(labels).filter(k => rFilters[k]).map(k => `<button data-clear-filter="${k}">${labels[k]} ✕</button>`);
-  if (rFilters.cuisine !== "All") chips.unshift(`<button data-clear-filter="cuisine">${esc(rFilters.cuisine)} ✕</button>`);
-  if (q) chips.unshift(`<button data-clear-filter="q">“${esc(rFilters.q)}” ✕</button>`);
-  $("#active-filters").innerHTML = chips.join("");
-
-  $("#restaurant-grid").innerHTML = list.map(restaurantCardHTML).join("") ||
-    `<div class="empty-state"><div class="big">🔍</div><h3>No restaurants match these filters.</h3><button class="ghost-button" data-reset-filters>Clear filters</button></div>`;
+  $("#browse-count").textContent = `${list.length} ${list.length === 1 ? "place" : "places"}${BROWSE.cuisine !== "All" ? " · " + BROWSE.cuisine : ""}${q ? ` · “${BROWSE.q}”` : ""}`;
+  $("#browse-grid").innerHTML = list.map(restaurantCard).join("") ||
+    emptyState("search", "Nothing matches those filters", "Try removing a filter or searching for something else.", `<button class="btn ghost" data-action="browse-reset">Clear filters</button>`);
+  afterRender();
+}
+function browseToHash(){
+  const p = new URLSearchParams();
+  if (BROWSE.q) p.set("q", BROWSE.q);
+  if (BROWSE.cuisine !== "All") p.set("cuisine", BROWSE.cuisine);
+  if (BROWSE.sort !== "recommended") p.set("sort", BROWSE.sort);
+  const f = ["offers", "freeDel", "fast", "top", "favs"].filter(k => BROWSE[k]);
+  if (f.length) p.set("f", f.join(","));
+  const qs = p.toString();
+  history.replaceState(null, "", "#/browse" + (qs ? "?" + qs : ""));
 }
 
-/* --- Menu (single restaurant) --- */
-let spyObserver = null;
-function renderMenu(){
-  const r = restaurant(selectedRestaurant);
-  if (!r){ $("#menu-grid").innerHTML = "<p>No restaurant selected.</p>"; return; }
-  const m = meta(r), fav = favorites.includes(r.id);
-  $("#menu-restaurant-name").textContent = r.name.toUpperCase();
-  $("#menu-restaurant-banner").innerHTML = `
-    <img src="${esc(r.image)}" alt="">
-    <div class="banner-content">
-      <div class="banner-logo">${esc(initials(r.name))}</div>
-      <div class="banner-text">
-        <span class="eyebrow gold">${esc(r.cuisine)}</span>
-        <h1>${esc(r.name)}</h1>
-        <p>${esc(r.description)}</p>
-        <div class="banner-meta">
-          <span>★ ${m.rating.toFixed(1)} (${m.ratingCount}+ ratings)</span>
-          <span>${mode === "Pickup" ? "🛍️ Ready in " + m.eta + " min" : "⏱ " + m.etaLabel}</span>
-          <span>${feeText(r)}</span>
-          <span>🧾 Min ${money(m.minOrder)}</span>
-          <span>📍 ${m.distance.toFixed(1)} km</span>
-          ${m.promo ? `<span class="offer">🏷️ ${esc(m.promo.label)}</span>` : ""}
+/* --- Restaurant menu --- */
+let menuVegOnly = false;
+function renderRestaurant(rt){
+  const r = restaurant(rt.id);
+  const el = $("#page-restaurant");
+  if (!r){ el.innerHTML = emptyState("store", "Restaurant not found", "", `<a class="btn primary" href="#/browse">Browse restaurants</a>`); return; }
+  const m = meta(r), fav = S.favs.includes(r.id);
+  el.innerHTML = `
+    <div class="r-hero" style="--tile:${restaurantColor(r)}">
+      <a class="back" href="#/browse">${icon("left")}All restaurants</a>
+      <div class="r-hero-grid">
+        <div class="r-hero-text">
+          <h1>${esc(r.name)}</h1>
+          <p>${esc(r.cuisine)} · ${esc(r.description)}</p>
+          <div class="facts">
+            <span>${icon("star")}<b>${m.rating.toFixed(1)}</b> (${m.count})</span>
+            <span>${icon("clock")}${S.mode === "Pickup" ? "Ready in " + m.eta + " min" : m.etaLabel}</span>
+            <span>${feeText(r)}</span>
+            <span>${icon("bag")}Min ${money(m.min)}</span>
+            <span>${icon("pin")}${m.km.toFixed(1)} km</span>
+          </div>
+          ${m.offer ? `<p class="offer-line">${icon("percent")}${esc(m.offer.label)}${m.offer.type === "pct" ? " your order, applied at checkout" : " on every order"}</p>` : ""}
         </div>
-      </div>
-      <button class="fav-btn ${fav ? "on" : ""}" data-fav="${esc(r.id)}" aria-label="Favorite">${fav ? "♥" : "♡"}</button>
-    </div>`;
-
-  const q = ($("#search")?.value || "").trim().toLowerCase(), sort = $("#sort")?.value || "default";
-  let items = currentDishes().filter(d => d.available && (d.name + " " + d.description).toLowerCase().includes(q));
-  const sorter = sort === "low" ? (a, b) => a.price - b.price : sort === "high" ? (a, b) => b.price - a.price : null;
-
-  const sections = [];
-  if (!q && items.length >= 4){
-    const counts = {};
-    orders.forEach(o => o.items.forEach(it => { counts[it.id] = (counts[it.id] || 0) + it.qty; }));
-    const popular = [...items].sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)).slice(0, 3);
-    sections.push({id: "sec-popular", title: "🔥 Popular", items: popular, popular: true});
-  }
-  CATEGORIES.forEach(c => {
-    let list = items.filter(d => d.category === c);
-    if (sorter) list = [...list].sort(sorter);
-    if (list.length) sections.push({id: "sec-" + c.replace(/\s+/g, "-").toLowerCase(), title: c, items: list});
-  });
-
-  $("#dish-count").textContent = items.length + " dishes";
-  $("#menu-cats").innerHTML = sections.map((s, i) => `<button class="${i === 0 ? "active" : ""}" data-scroll-to="${s.id}">${s.title}<small>${s.items.length}</small></button>`).join("");
-  let k = 0;
-  $("#menu-grid").innerHTML = sections.map(s => `
-    <section class="menu-section" id="${s.id}">
-      <h2>${s.title} <small>${s.items.length} items</small></h2>
-      <div class="dish-grid">${s.items.map(d => dishCardHTML(d, k++, s.popular)).join("")}</div>
-    </section>`).join("") || '<div class="empty-state"><div class="big">🍽️</div><h3>No dishes found.</h3></div>';
-
-  renderMenuCart();
-  updateQtyBadges();
-  setupScrollSpy();
-}
-
-function setupScrollSpy(){
-  spyObserver?.disconnect();
-  if (!("IntersectionObserver" in window)) return;
-  spyObserver = new IntersectionObserver(entries => {
-    entries.forEach(e => {
-      if (e.isIntersecting) $$("#menu-cats button").forEach(b => b.classList.toggle("active", b.dataset.scrollTo === e.target.id));
-    });
-  }, {rootMargin: "-170px 0px -60% 0px"});
-  $$(".menu-section").forEach(s => spyObserver.observe(s));
-}
-
-function updateQtyBadges(){
-  const per = {};
-  cart.lines.forEach(l => { per[l.dishId] = (per[l.dishId] || 0) + l.qty; });
-  $$("[data-qty-badge]").forEach(b => {
-    const n = per[b.dataset.qtyBadge] || 0;
-    b.classList.toggle("hidden", !n);
-    b.textContent = n + "×";
-  });
-}
-
-/* --- Cart content (shared by mini cart, drawer) --- */
-function minProgressHTML(t){
-  if (!t.short) return "";
-  const pct = Math.min(100, (t.sub / t.minOrder) * 100);
-  return `<div class="min-progress">Add ${money(t.short)} more to reach the ${money(t.minOrder)} minimum order<div class="bar"><i style="width:${pct}%"></i></div></div>`;
-}
-
-function miniLinesHTML(t){
-  return `<div class="mini-lines">${t.rows.map(({line, dish: d, qty, total}, i) => `
-    <div class="mini-line" style="animation-delay:${i * 40}ms">
-      <div><strong>${esc(d.name)}</strong>${optionsLabel(line, d) ? `<small>${esc(optionsLabel(line, d))}</small>` : ""}
-        <div class="qty-control"><button data-qty="${esc(line.key)}" data-change="-1" aria-label="Decrease">−</button><span>${qty}</span><button data-qty="${esc(line.key)}" data-change="1" aria-label="Increase">＋</button></div>
-      </div>
-      <strong>${money(total)}</strong>
-    </div>`).join("")}</div>`;
-}
-
-function renderMenuCart(){
-  const el = $("#menu-cart"); if (!el) return;
-  const t = totals();
-  if (!t.rows.length){
-    el.innerHTML = `<h3>Your order</h3><div class="mini-empty"><div>🛒</div><p>Your cart is empty.<br>Add something tasty!</p></div>`;
-    return;
-  }
-  el.innerHTML = `<h3>Your order</h3><p class="muted" style="margin:0">From <strong>${esc(t.restaurant?.name || "")}</strong></p>
-    ${miniLinesHTML(t)}${minProgressHTML(t)}
-    <div class="mini-total"><span>Subtotal</span><span>${money(t.sub)}</span></div>
-    <button class="primary-button" data-go-checkout ${t.short ? "disabled" : ""}>Go to checkout <span>→</span></button>`;
-}
-
-function renderDrawer(){
-  const t = totals(), el = $("#cart-drawer-body");
-  if (!t.rows.length){
-    el.innerHTML = `<div class="mini-empty"><div>🛒</div><h3>Your cart is empty</h3><p>Browse restaurants and add your favorites.</p><button class="primary-button" data-page="restaurants" data-preset="all">Explore restaurants <span>→</span></button></div>`;
-    return;
-  }
-  el.innerHTML = `<p class="muted" style="margin:0 0 4px">Order from <strong>${esc(t.restaurant?.name || "")}</strong> · ${mode}</p>
-    ${miniLinesHTML(t)}${minProgressHTML(t)}
-    <div class="summary-line"><span>Subtotal</span><strong>${money(t.sub)}</strong></div>
-    ${t.offer ? `<div class="summary-line discount"><span>${esc(t.offerLabel)}</span><strong>−${money(t.offer)}</strong></div>` : ""}
-    <div class="drawer-actions">
-      <button class="primary-button" data-go-checkout ${t.short ? "disabled" : ""}>Go to checkout · ${money(t.total)} <span>→</span></button>
-      <button class="ghost-button" data-page="list">View full list</button>
-      <button class="link-button danger-text" data-clear-cart>Clear cart</button>
-    </div>`;
-}
-
-/* --- Cart actions --- */
-function addLine(dishId, opts, sourceImg){
-  const d = dish(dishId); if (!d || !d.available) return false;
-  if (cart.lines.length && cart.restaurantId && cart.restaurantId !== d.restaurantId){
-    const from = restaurant(cart.restaurantId)?.name || "another restaurant";
-    if (!confirm(`Your cart has items from ${from}. Start a new cart with ${restaurant(d.restaurantId)?.name}?`)) return false;
-    cart.lines = [];
-    appliedPromo = null;
-  }
-  cart.restaurantId = d.restaurantId;
-  const key = lineKey(dishId, opts.size, opts.addons, opts.note);
-  const existing = cart.lines.find(l => l.key === key);
-  if (existing) existing.qty += opts.qty;
-  else cart.lines.push({key, dishId, qty: opts.qty, size: opts.size, addons: [...opts.addons], note: opts.note.trim()});
-  save();
-  flyToCart(sourceImg);
-  afterCartChange();
-  toast(`${opts.qty > 1 ? opts.qty + "× " : ""}${d.name} added to your cart`);
-  return true;
-}
-
-// Quick "+" button: default options
-function addToCart(id, button){
-  const img = button?.closest(".dish-card")?.querySelector(".dish-image img");
-  if (addLine(id, {size: "regular", addons: [], note: "", qty: 1}, img) && button){
-    button.classList.add("added"); button.textContent = "✓";
-    clearTimeout(button._reset);
-    button._reset = setTimeout(() => { button.classList.remove("added"); button.textContent = "＋"; }, 1300);
-  }
-}
-
-function setQty(key, delta){
-  const l = cart.lines.find(x => x.key === key); if (!l) return;
-  l.qty += delta;
-  if (l.qty <= 0) cart.lines = cart.lines.filter(x => x !== l);
-  afterCartChange(); save();
-}
-function removeItem(key){ cart.lines = cart.lines.filter(x => x.key !== key); afterCartChange(); save(); }
-
-function afterCartChange(){
-  if (!cart.lines.length){ cart.restaurantId = null; }
-  save();
-  updateCounts();
-  updateQtyBadges();
-  renderMenuCart();
-  if (!$("#cart-drawer").classList.contains("hidden")) renderDrawer();
-  if (currentPage === "list") renderList();
-  if (currentPage === "checkout"){ if (!itemCount()) showPage("list"); else renderCheckoutSummary(); }
-}
-
-function goCheckout(){
-  const t = totals();
-  if (!t.rows.length) return;
-  if (t.short){ toast(`Add ${money(t.short)} more to reach the minimum order.`); return; }
-  showPage("checkout");
-}
-
-/* --- Item customisation modal --- */
-function openItem(id){
-  const d = dish(id); if (!d) return;
-  itemState = {dishId: id, size: "regular", addons: [], note: "", qty: 1};
-  const adds = addonList(d);
-  $("#item-modal-body").innerHTML = `
-    <button class="modal-close" data-close aria-label="Close">✕</button>
-    <div class="item-hero"><img src="${esc(d.image)}" alt="${esc(d.name)}"></div>
-    <div class="item-body">
-      <span class="dish-category">${esc(d.category)} · ${esc(restaurant(d.restaurantId)?.name || "")}</span>
-      <h2>${esc(d.name)}</h2>
-      <p>${esc(d.description)}</p>
-      <span class="item-price">${money(d.price)}</span>
-      <div class="opt-group"><h4>Choose a size <em>Required</em></h4>
-        ${SIZES.map((s, i) => `<label class="opt-row"><input type="radio" name="item-size" value="${s.id}" ${i === 0 ? "checked" : ""}><span>${s.label}</span><small>${s.price ? "+" + money(s.price) : ""}</small></label>`).join("")}
-      </div>
-      ${adds.length ? `<div class="opt-group"><h4>Add extras <em>Optional</em></h4>
-        ${adds.map(a => `<label class="opt-row"><input type="checkbox" data-item-addon="${a.id}"><span>${a.label}</span><small>${a.price ? "+" + money(a.price) : "Free"}</small></label>`).join("")}
-      </div>` : ""}
-      <div class="opt-group"><h4>Special instructions <em>Optional</em></h4>
-        <textarea id="item-note" rows="2" maxlength="120" placeholder="e.g. no onions, sauce on the side"></textarea>
+        <div class="r-hero-art">${thumb(restaurantModel(r), r.image, "big")}</div>
+        <button class="fav big ${fav ? "on" : ""}" data-action="fav" data-id="${esc(r.id)}" aria-pressed="${fav}" aria-label="Save restaurant">${icon("heart")}</button>
       </div>
     </div>
-    <div class="item-footer">
-      <div class="qty-control big"><button data-item-qty="-1" aria-label="Decrease">−</button><span id="item-qty">1</span><button data-item-qty="1" aria-label="Increase">＋</button></div>
-      <button class="primary-button" id="item-add" data-item-add>Add to cart</button>
+    <div class="menu-bar" id="menu-bar">
+      <div class="menu-tabs" id="menu-tabs"></div>
+      <div class="menu-tools">
+        <div class="search field small">${icon("search")}<input id="menu-q" type="search" placeholder="Search menu" aria-label="Search menu"></div>
+        <label class="switch"><input type="checkbox" id="veg-only" ${menuVegOnly ? "checked" : ""}><span class="track"><i></i></span>Veg only</label>
+      </div>
+    </div>
+    <div class="menu-layout">
+      <div id="menu-sections"></div>
+      <aside class="mini-bag" id="mini-bag"></aside>
     </div>`;
-  updateItemButton();
-  openOverlay("item-modal");
-}
-function updateItemButton(){
-  if (!itemState) return;
-  const d = dish(itemState.dishId);
-  const price = unitPrice(itemState, d) * itemState.qty;
-  $("#item-qty").textContent = itemState.qty;
-  $("#item-add").innerHTML = `Add ${itemState.qty} to cart · ${money(price)} <span>→</span>`;
+  renderMenuSections(r);
+  renderMiniBag();
+  const item = rt.params.get("item");
+  if (item && dish(item)) setTimeout(() => openItem(item), 250);
 }
 
-/* --- List page --- */
-function renderList(){
-  const el = $("#list-layout"), t = totals();
-  if (!t.rows.length){
-    el.innerHTML = `<div class="empty-cart"><div class="empty-icon">🛒</div><h2>Your list is waiting for something delicious.</h2><p>Choose a restaurant and add a few favorites.</p><button class="primary-button" data-page="restaurants" data-preset="all">Explore restaurants <span>→</span></button></div>`;
-    $("#list-upsell").innerHTML = "";
-    return;
+let spy = null;
+function renderMenuSections(r){
+  r = r || restaurant(current.id);
+  if (!r) return;
+  const q = ($("#menu-q")?.value || "").trim().toLowerCase();
+  let items = menuOf(r.id).filter(d => (!q || (d.name + " " + d.description).toLowerCase().includes(q)) && (!menuVegOnly || dishInfo(d).veg));
+  const counts = {};
+  S.orders.forEach(o => o.items.forEach(i => { counts[i.id] = (counts[i.id] || 0) + i.qty; }));
+  const sections = [];
+  const deals = items.filter(d => d.category === "Deals");
+  if (deals.length) sections.push({id: "sec-deals", title: "Deals", items: deals});
+  const mains = items.filter(d => d.category !== "Deals");
+  if (!q && mains.length >= 5){
+    const pop = [...mains].filter(d => !d.builder).sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || hash(a.id) % 7 - hash(b.id) % 7).slice(0, 3);
+    sections.push({id: "sec-popular", title: "Popular", items: pop, popular: true});
   }
-  el.innerHTML = `<div class="cart-list"><div class="list-restaurant"><strong>${esc(t.restaurant?.name || "Restaurant")}</strong><span>${t.rows.length} different items · ${mode}</span></div>${t.rows.map(({line, dish: d, qty, unit, total: lt}, i) => `
-    <div class="cart-row" style="--i:${i}"><img class="cart-thumb" src="${esc(d.image)}" alt="${esc(d.name)}"><div><span class="dish-category">${esc(d.category)}</span><h3>${esc(d.name)}</h3><p>${money(unit)} each</p>${optionsLabel(line, d) ? `<p class="opts">${esc(optionsLabel(line, d))}</p>` : ""}</div><div class="cart-controls"><strong>${money(lt)}</strong><div class="qty-control"><button data-qty="${esc(line.key)}" data-change="-1" aria-label="Decrease">−</button><span>${qty}</span><button data-qty="${esc(line.key)}" data-change="1" aria-label="Increase">＋</button></div><button class="remove-button" data-remove="${esc(line.key)}">Remove</button></div></div>`).join("")}</div>
-    <aside class="summary-card">${summaryHTML("checkout", "Continue to checkout", true)}</aside>`;
-
-  const inCart = new Set(cart.lines.map(l => l.dishId));
-  const extras = dishes.filter(d => d.restaurantId === cart.restaurantId && d.available && !inCart.has(d.id)).slice(0, 6);
-  $("#list-upsell").innerHTML = extras.length ? railHTML("rail-upsell", "Add something extra?", "Popular add-ons from the same kitchen.", extras.map((d, i) => dishCardHTML(d, i)), null) : "";
-  updateQtyBadges();
-}
-
-/* --- Summary card (list + checkout) --- */
-function promoBoxHTML(t){
-  if (appliedPromo){
-    return `<div class="promo-applied"><span>🏷️ ${esc(appliedPromo)} — ${esc(PROMO_CODES[appliedPromo].label)}</span><button class="link-button" data-remove-promo>Remove</button></div>
-      ${t.promoNote ? `<p class="promo-hints">${esc(t.promoNote)}</p>` : ""}`;
+  ["Main Dishes", "Appetizers", "Desserts", "Drinks"].forEach(c => {
+    const list = mains.filter(d => d.category === c);
+    if (list.length) sections.push({id: "sec-" + c.split(" ")[0].toLowerCase(), title: c === "Main Dishes" ? "Mains" : c === "Appetizers" ? "Sides" : c, items: list});
+  });
+  $("#menu-tabs").innerHTML = sections.map((s, i) => `<button class="${i ? "" : "on"}" data-action="scroll-sec" data-sec="${s.id}">${s.title}</button>`).join("") + `<span class="tab-ink"></span>`;
+  $("#menu-sections").innerHTML = sections.map(s => `
+    <section class="menu-sec" id="${s.id}">
+      <h2>${s.title}</h2>
+      <div class="d-grid">${s.items.map(d => d.category === "Deals" ? dealCard(d) : dishCard(d, {popular: s.popular})).join("")}</div>
+    </section>`).join("") || emptyState("search", "No dishes match", menuVegOnly ? "Turn off “Veg only” to see everything." : "Try a different search.");
+  moveInk();
+  spy?.disconnect();
+  if ("IntersectionObserver" in window){
+    spy = new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting){ $$("#menu-tabs button").forEach(b => b.classList.toggle("on", b.dataset.sec === e.target.id)); moveInk(); }
+    }), {rootMargin: "-140px 0px -65% 0px"});
+    $$(".menu-sec").forEach(s => spy.observe(s));
   }
-  return `<div class="promo-box"><input id="promo-input" placeholder="Promo code" aria-label="Promo code"><button data-apply-promo>Apply</button></div>
-    <p class="promo-hints">Try: ${Object.keys(PROMO_CODES).map(c => `<button data-copy-code="${c}">${c}</button>`).join("")}</p>`;
+  afterRender();
+}
+function moveInk(){
+  const tabs = $("#menu-tabs"); if (!tabs) return;
+  const on = $("button.on", tabs) || $("button", tabs), ink = $(".tab-ink", tabs);
+  if (!on || !ink) return;
+  ink.style.width = on.offsetWidth + "px";
+  ink.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (on.offsetLeft < tabs.scrollLeft || on.offsetLeft + on.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollTo({left: on.offsetLeft - 20, behavior: "smooth"});
 }
 
-function summaryHTML(action, label, withPromo){
+function bagLinesHTML(t, compact){
+  return t.rows.map(({line, dish: d, total}) => `
+    <div class="bag-line">
+      ${compact ? "" : `<div class="bag-thumb" style="--tile:${restaurantColor(t.r)}">${thumb(dishInfo(d).model, d.image)}</div>`}
+      <div class="bag-text"><strong>${esc(d.name)}</strong>${selLabel(d, line.sel, line.note) ? `<small>${esc(selLabel(d, line.sel, line.note))}</small>` : ""}
+        <div class="stepper sm"><button data-action="line-dec" data-key="${esc(line.key)}" aria-label="Less">${icon(line.qty === 1 ? "trash" : "minus")}</button><span>${line.qty}</span><button data-action="line-inc" data-key="${esc(line.key)}" aria-label="More">${icon("plus")}</button></div>
+      </div>
+      <strong class="bag-price">${money(total)}</strong>
+    </div>`).join("");
+}
+function minBar(t){
+  if (!t.short) return "";
+  return `<div class="min-bar"><p>Add <b>${money(t.short)}</b> to reach the ${money(t.min)} minimum</p><div class="bar"><i style="width:${clamp(t.sub / t.min * 100, 0, 100)}%"></i></div></div>`;
+}
+function renderMiniBag(){
+  const el = $("#mini-bag"); if (!el) return;
   const t = totals();
-  let feeLine;
-  if (mode === "Pickup") feeLine = `<strong>Pickup · free</strong>`;
-  else if (!t.fee && t.baseFee) feeLine = `<strong><s>${money(t.baseFee)}</s>Free</strong>`;
-  else feeLine = `<strong>${money(t.fee)}</strong>`;
-  return `<h2>Order summary</h2>
-    ${withPromo ? promoBoxHTML(t) : ""}
-    <div class="summary-line"><span>Subtotal</span><strong>${money(t.sub)}</strong></div>
-    ${t.offer ? `<div class="summary-line discount"><span>🏷️ ${esc(t.offerLabel)}</span><strong>−${money(t.offer)}</strong></div>` : ""}
-    ${t.promoDisc ? `<div class="summary-line discount"><span>🎟️ Code ${esc(appliedPromo)}</span><strong>−${money(t.promoDisc)}</strong></div>` : ""}
-    <div class="summary-line"><span>Delivery fee${t.feeReason ? ` <small>(${esc(t.feeReason)})</small>` : ""}</span>${feeLine}</div>
-    <div class="summary-line"><span>Service fee</span><strong>${money(t.service)}</strong></div>
-    ${t.tip ? `<div class="summary-line"><span>Rider tip</span><strong>${money(t.tip)}</strong></div>` : ""}
-    <div class="summary-line"><span>Tax (8%)</span><strong>${money(t.tax)}</strong></div>
-    <div class="summary-line summary-total"><span>Total</span><strong>${money(t.total)}</strong></div>
-    ${minProgressHTML(t)}
-    <p class="summary-note">Includes the estimated 8% tax. No online payment in this demo.</p>
-    <button class="primary-button" data-summary-action="${action}" ${t.short ? "disabled" : ""}>${label} <span>→</span></button>`;
+  if (!t.rows.length){ el.innerHTML = `<h3>Your bag</h3><div class="mini-empty">${icon("bag")}<p>Your bag is empty.</p></div>`; return; }
+  const other = current.name === "r" && t.r && t.r.id !== current.id;
+  el.innerHTML = `<h3>Your bag</h3>${other ? `<p class="note">${icon("alert")}Items from <a href="#/r/${t.r.id}">${esc(t.r.name)}</a></p>` : ""}
+    ${bagLinesHTML(t, true)}${minBar(t)}
+    <div class="sum-row"><span>Subtotal</span><b>${money(t.sub)}</b></div>
+    <a class="btn primary full ${t.short ? "disabled" : ""}" href="#/checkout" ${t.short ? 'aria-disabled="true" data-action="need-min"' : ""}>Checkout ${icon("arrow")}</a>`;
+}
+
+/* --- Deals --- */
+function renderDeals(){
+  const deals = S.dishes.filter(d => d.category === "Deals" && d.available && restaurant(d.restaurantId)?.active);
+  $("#page-deals").innerHTML = `
+    <div class="page-head"><h1>Deals</h1><p>Bundles and combos, already discounted. Codes stack with restaurant offers.</p></div>
+    <div class="codes">
+      ${Object.entries(PROMO_CODES).map(([code, c]) => `<div class="code-card rv"><div><b>${code}</b><span>${esc(c.label)}${c.min && !c.freeDelivery ? ` · min ${money(c.min)}` : ""}</span></div><button class="btn small ${S.promo === code ? "ghost" : "primary"}" data-action="apply-code" data-code="${code}">${S.promo === code ? icon("check") + "Applied" : "Apply"}</button></div>`).join("")}
+    </div>
+    <div class="deal-grid">${deals.map(dealCard).join("") || emptyState("tag", "No deals right now", "Check back soon.")}</div>`;
+}
+
+/* --- Rewards --- */
+function tierInfo(){
+  let i = 0; TIERS.forEach((t, k) => { if (S.lifetime >= t.at) i = k; });
+  const cur = TIERS[i], next = TIERS[i + 1];
+  return {cur, next, pct: next ? (S.lifetime - cur.at) / (next.at - cur.at) * 100 : 100};
+}
+function renderRewards(){
+  const t = tierInfo();
+  $("#page-rewards").innerHTML = `
+    <div class="rewards-top">
+      <div class="points-card">
+        <p>Your points</p>
+        <strong class="points-num" data-count="${S.points}">0</strong>
+        <div class="tier"><span>${t.cur.name}</span>${t.next ? `<span>${t.next.at - S.lifetime} to ${t.next.name}</span>` : "<span>Top tier</span>"}</div>
+        <div class="bar gold"><i style="width:${clamp(t.pct, 2, 100)}%"></i></div>
+      </div>
+      <div class="how">
+        <h3>How it works</h3>
+        <ol>
+          <li><b>Earn ${POINTS_PER_DOLLAR} points per $1</b> on every order, added as soon as you order.</li>
+          <li><b>Pick a reward</b> below. It's applied to your next checkout.</li>
+          <li><b>Points are spent</b> only when that order is placed.</li>
+        </ol>
+      </div>
+    </div>
+    <h2 class="h2">Rewards</h2>
+    <div class="reward-grid">
+      ${REWARDS.map(rw => {
+        const chosen = S.reward === rw.id, can = S.points >= rw.pts;
+        return `<article class="reward rv ${chosen ? "chosen" : ""}">
+          <div class="reward-art">${thumb(rw.model)}</div>
+          <h3>${rw.title}</h3><p>${rw.note}</p>
+          <div class="reward-foot"><span class="pts">${rw.pts} pts</span>
+          ${chosen ? `<button class="btn small ghost" data-action="unredeem">${icon("check")}Selected</button>`
+            : can ? `<button class="btn small primary" data-action="redeem" data-id="${rw.id}">Use</button>`
+            : `<span class="need">${rw.pts - S.points} more</span>`}</div>
+        </article>`;
+      }).join("")}
+    </div>
+    <h2 class="h2">History</h2>
+    <ul class="history">${S.pointsLog.slice(0, 12).map(h => `<li><span>${esc(h.text)}<small>${esc(h.date)}</small></span><b class="${h.pts < 0 ? "neg" : ""}">${h.pts > 0 ? "+" : ""}${h.pts}</b></li>`).join("")}</ul>`;
+  countUp($(".points-num"));
 }
 
 /* --- Checkout --- */
-function syncModeUI(){
-  $$("[data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
-  const f = $("#fulfilment"); if (f) f.value = mode;
-  updateAddressLabel();
-}
-
-function setMode(m){
-  if (m === mode) return;
-  mode = m; save(); syncModeUI();
-  toast(m === "Pickup" ? "🛍️ Switched to pickup — no delivery fee" : "🛵 Switched to delivery");
-  rerenderCurrent();
-}
-
-function fillAddressFields(a){
-  if (!a) return;
-  $("#building-number").value = a.building; $("#apt-number").value = a.apt;
-  $("#address").value = a.street; $("#city").value = a.city;
-}
-
 function renderCheckout(){
-  if (!itemCount()){ showPage("list"); return; }
-  syncModeUI();
-  const t = totals(), pickup = mode === "Pickup";
-  $("#address-section").classList.toggle("hidden", pickup);
-  $("#tip-section").classList.toggle("hidden", pickup);
-  $("#pickup-info").classList.toggle("hidden", !pickup);
-  if (pickup && t.restaurant){
-    $("#pickup-info").innerHTML = `🛍️ Collect from <strong>${esc(t.restaurant.name)}</strong> · 📍 ${t.meta.distance.toFixed(1)} km away<br>Ready in about <strong>${t.meta.eta} min</strong>. Show your order number at the counter.`;
-  }
-  $("#asap-eta").textContent = pickup ? `Ready in ~${t.meta.eta} min` : t.meta.etaLabel;
-
-  // Prefill from profile & saved address (only empty fields)
-  if (!$("#customer-name").value) $("#customer-name").value = profile.name || "";
-  if (!$("#phone").value) $("#phone").value = profile.phone || "";
-  if (!$("#address").value) fillAddressFields(selectedAddress());
-  $("#saved-address-chips").innerHTML = addresses.map(a =>
-    `<button type="button" class="chip ${a.id === selectedAddressId ? "active" : ""}" data-fill-address="${a.id}">${a.label === "Work" ? "💼" : a.label === "Home" ? "🏠" : "📍"} ${esc(a.label)} · ${esc(a.street)}</button>`).join("");
-  $("#save-address").checked = !addresses.length;
-
-  // Schedule slots (every 30 min from +1h)
-  const sel = $("#schedule-time");
-  if (!sel.options.length){
-    const now = new Date(); now.setMinutes(now.getMinutes() + 60);
-    now.setMinutes(Math.ceil(now.getMinutes() / 30) * 30, 0, 0);
-    const opts = [];
-    for (let i = 0; i < 10; i++){
-      const d = new Date(now.getTime() + i * 30 * 60000);
-      const day = d.getDate() === new Date().getDate() ? "Today" : "Tomorrow";
-      opts.push(`<option>${day} ${d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})}</option>`);
-    }
-    sel.innerHTML = opts.join("");
-  }
-  $$("#tip-row button").forEach(b => b.classList.toggle("active", Number(b.dataset.tip) === tip));
-  $("#form-error").textContent = "";
-  renderCheckoutSummary();
-  $("#checkout-items").innerHTML = `<h2>Everything in your order</h2>${t.rows.map(({line, dish: d, qty, total: lt}) => `<div class="checkout-item"><div class="checkout-product"><img src="${esc(d.image)}" alt=""><span>${esc(d.name)} <small>× ${qty} · ${esc(optionsLabel(line, d) || restaurant(d.restaurantId)?.name || "")}</small></span></div><strong>${money(lt)}</strong></div>`).join("")}`;
-}
-function renderCheckoutSummary(){ $("#checkout-summary").innerHTML = summaryHTML("submit", "Place order", true); }
-
-function validateCheckout(){
-  const pickup = mode === "Pickup";
-  const fields = ["customer-name", "phone", ...(pickup ? [] : ["building-number", "apt-number", "address", "city"])];
-  let firstBad = null;
-  $$("#checkout-form .invalid").forEach(el => el.classList.remove("invalid"));
-  fields.forEach(id => {
-    const el = $("#" + id), v = el.value.trim();
-    const bad = !v || (id === "phone" && !/^[0-9+() -]{8,18}$/.test(v));
-    if (bad){ el.classList.add("invalid"); firstBad = firstBad || el; }
-  });
-  if (firstBad){
-    $("#form-error").textContent = firstBad.id === "phone" && firstBad.value.trim() ? "Please enter a valid phone number (8–18 digits)." : "Please fill in the highlighted fields.";
-    firstBad.focus();
-    return false;
-  }
-  $("#form-error").textContent = "";
-  return true;
-}
-
-function placeOrder(event){
-  event.preventDefault();
-  if (!itemCount()){ showPage("list"); return; }
-  if (!validateCheckout()) return;
+  const el = $("#page-checkout");
   const t = totals();
-  if (t.short){ toast(`Add ${money(t.short)} more to reach the minimum order.`); return; }
-  const form = $("#checkout-form");
-  const val = id => $("#" + id).value.trim();
-  const when = form.querySelector('[name="when"]:checked').value;
-  const pickup = mode === "Pickup";
-  const order = {
-    id: Date.now(), createdAt: Date.now(),
-    restaurantId: cart.restaurantId, restaurantName: t.restaurant?.name || "",
-    name: val("customer-name"), phone: val("phone"),
-    buildingNumber: pickup ? "" : val("building-number"), aptNumber: pickup ? "" : val("apt-number"),
-    address: pickup ? "Pickup" : val("address"), city: pickup ? "" : val("city"),
-    notes: val("delivery-notes"),
-    method: mode,
-    schedule: when === "schedule" ? $("#schedule-time").value : "ASAP",
-    payment: form.querySelector('[name="payment"]:checked').value,
-    contactless: $("#contactless").checked, cutlery: $("#cutlery").checked,
-    items: t.rows.map(({line, dish: d, qty, unit}) => ({id: d.id, name: d.name, restaurant: restaurant(d.restaurantId)?.name || "", price: unit, qty, image: d.image, size: line.size, addons: line.addons, note: line.note, options: optionsLabel(line, d)})),
-    subtotal: t.sub, discount: t.offer + t.promoDisc, promoCode: t.promoDisc || (appliedPromo === "FREEDEL" && t.feeReason === "FREEDEL") ? appliedPromo : null,
-    deliveryFee: t.fee, serviceFee: t.service, tip: t.tip, tax: t.tax, total: t.total,
-    eta: t.meta?.eta || 30, date: new Date().toLocaleString(), status: "Received", manual: false, rating: 0
-  };
-  orders.unshift(order);
-
-  // remember the customer's details for next time
-  profile.name = order.name; profile.phone = order.phone;
-  if (!pickup && $("#save-address").checked && !addresses.some(a => a.street === order.address && a.building === order.buildingNumber)){
-    const a = {id: "a" + Date.now(), label: addresses.length ? "Other" : "Home", building: order.buildingNumber, apt: order.aptNumber, street: order.address, city: order.city};
-    addresses.push(a); selectedAddressId = a.id;
+  if (!t.rows.length){
+    el.innerHTML = emptyState("bag", "Your bag is empty", "Add something from a restaurant to check out.", `<a class="btn primary" href="#/browse">Browse restaurants</a>`);
+    return;
   }
-  cart = {restaurantId: null, lines: []};
-  appliedPromo = null;
-  save();
-  form.reset();
-  syncModeUI();
-  trackingOrderId = order.id;
-  showPage("success");
-  Akelny3D.burst(); // 3D confetti celebration
+  const pickup = S.mode === "Pickup", a = selectedAddress();
+  const slots = [];
+  const start = new Date(Date.now() + 60 * 60000); start.setMinutes(Math.ceil(start.getMinutes() / 15) * 15, 0, 0);
+  for (let i = 0; i < 12; i++){
+    const d = new Date(start.getTime() + i * 30 * 60000);
+    slots.push(`${d.toDateString() === new Date().toDateString() ? "Today" : "Tomorrow"} ${d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})}`);
+  }
+  el.innerHTML = `
+    <div class="page-head"><h1>Checkout</h1><p>${esc(t.r?.name || "")}</p></div>
+    <div class="co-layout">
+      <form id="co-form" class="co-form" novalidate>
+        <section class="co-sec">
+          <h3>Order type</h3>
+          ${segHTML("mode", [["Delivery", `${icon("bike")}Delivery`], ["Pickup", `${icon("store")}Pickup`]], S.mode, "mode")}
+        </section>
+
+        ${pickup ? `
+        <section class="co-sec">
+          <h3>Pickup from</h3>
+          <div class="store-card" style="--tile:${restaurantColor(t.r)}"><div class="store-art">${thumb(restaurantModel(t.r), t.r.image)}</div>
+          <div><b>${esc(t.r.name)}</b><p>${t.m.km.toFixed(1)} km away · ready in about ${t.m.eta} min</p><p class="muted-sm">Show your order number at the counter.</p></div></div>
+        </section>` : `
+        <section class="co-sec">
+          <h3>Delivery address</h3>
+          ${S.addresses.length ? `<div class="addr-chips">${S.addresses.map(x => `<button type="button" class="chip ${x.id === S.addrId ? "on" : ""}" data-action="use-address" data-id="${x.id}">${icon(x.label === "Work" ? "store" : "home")}${esc(x.label)} · ${esc(x.street)}</button>`).join("")}</div>` : ""}
+          <div class="grid-2">
+            <label class="fld"><span>Building *</span><input id="co-building" value="${esc(a?.building || "")}" autocomplete="address-line2"></label>
+            <label class="fld"><span>Floor / apartment *</span><input id="co-apt" value="${esc(a?.apt || "")}"></label>
+          </div>
+          <label class="fld"><span>Street & area *</span><input id="co-street" value="${esc(a?.street || "")}" autocomplete="address-line1"></label>
+          <label class="fld"><span>City *</span><input id="co-city" value="${esc(a?.city || "")}" autocomplete="address-level2"></label>
+          <label class="check"><input type="checkbox" id="co-save" ${S.addresses.length ? "" : "checked"}><span></span>Save this address</label>
+        </section>`}
+
+        <section class="co-sec">
+          <h3>When</h3>
+          <div class="radio-cards two">
+            <label class="rc"><input type="radio" name="when" value="asap" checked><span>${icon("bolt")}<b>As soon as possible</b><small>${pickup ? "Ready in " + t.m.eta + " min" : t.m.etaLabel}</small></span></label>
+            <label class="rc"><input type="radio" name="when" value="later"><span>${icon("calendar")}<b>Schedule</b><small>Pick a time</small></span></label>
+          </div>
+          <label class="fld hidden" id="co-slot-wrap"><span>Time</span><select id="co-slot">${slots.map(s => `<option>${s}</option>`).join("")}</select></label>
+        </section>
+
+        <section class="co-sec">
+          <h3>Contact</h3>
+          <div class="grid-2">
+            <label class="fld"><span>Full name *</span><input id="co-name" value="${esc(S.profile.name)}" autocomplete="name"></label>
+            <label class="fld"><span>Phone *</span><input id="co-phone" type="tel" inputmode="tel" value="${esc(S.profile.phone)}" placeholder="01012345678" autocomplete="tel"></label>
+          </div>
+        </section>
+
+        <section class="co-sec">
+          <h3>Payment</h3>
+          <div class="radio-cards three">
+            <label class="rc"><input type="radio" name="pay" value="Cash" checked><span>${icon("cash")}<b>Cash</b><small>Pay on ${pickup ? "pickup" : "delivery"}</small></span></label>
+            <label class="rc"><input type="radio" name="pay" value="Card on delivery"><span>${icon("card")}<b>Card</b><small>Card machine at the ${pickup ? "counter" : "door"}</small></span></label>
+            <label class="rc"><input type="radio" name="pay" value="Wallet"><span>${icon("wallet")}<b>Wallet</b><small>Demo balance</small></span></label>
+          </div>
+        </section>
+
+        ${pickup ? "" : `
+        <section class="co-sec">
+          <h3>Tip your rider</h3>
+          <p class="muted-sm">Your rider keeps all of it.</p>
+          <div class="tips">${[0, 1, 2, 3, 5].map(v => `<button type="button" class="chip ${S.tip === v ? "on" : ""}" data-action="tip" data-v="${v}">${v ? "$" + v : "Not now"}</button>`).join("")}</div>
+        </section>
+        <section class="co-sec">
+          <h3>Drop-off</h3>
+          <label class="switch row"><input type="checkbox" id="co-contactless"><span class="track"><i></i></span>${icon("door")}Leave it at my door</label>
+          <label class="switch row"><input type="checkbox" id="co-cutlery"><span class="track"><i></i></span>${icon("fork")}Include cutlery</label>
+          <label class="fld"><span>Note for the rider</span><textarea id="co-notes" rows="2" placeholder="Gate code, landmark…"></textarea></label>
+        </section>`}
+        <p class="form-error" id="co-error" role="alert"></p>
+      </form>
+      <aside class="co-side" id="co-side"></aside>
+    </div>`;
+  renderCoSide();
+}
+function renderCoSide(){
+  const el = $("#co-side"); if (!el) return;
+  const t = totals();
+  const fee = S.mode === "Pickup" ? "Free" : (!t.fee && t.baseFee) ? `<s>${money(t.baseFee)}</s> Free` : money(t.fee);
+  const usable = REWARDS.filter(rw => S.points >= rw.pts || S.reward === rw.id);
+  el.innerHTML = `
+    <div class="co-card">
+      <h3>Your order</h3>
+      <div class="bag-lines">${bagLinesHTML(t, false)}</div>
+      <a class="link" href="#/r/${t.r?.id}">${icon("plus")}Add more items</a>
+    </div>
+    <div class="co-card">
+      ${S.promo ? `<div class="applied">${icon("percent")}<span><b>${S.promo}</b> ${esc(PROMO_CODES[S.promo].label)}${t.promoNote ? `<small>${esc(t.promoNote)}</small>` : ""}</span><button class="x" data-action="remove-code" aria-label="Remove code">${icon("close")}</button></div>`
+        : `<div class="promo-row"><input id="promo-input" placeholder="Promo code" aria-label="Promo code" autocomplete="off"><button class="btn small dark" data-action="apply-code-input">Apply</button></div>`}
+      ${usable.length ? `<label class="fld"><span>Reward</span><select id="co-reward"><option value="">No reward</option>${usable.map(rw => `<option value="${rw.id}" ${S.reward === rw.id ? "selected" : ""}>${rw.title} · ${rw.pts} pts</option>`).join("")}</select></label>` : ""}
+      ${t.rewardNote ? `<p class="note">${icon("alert")}${esc(t.rewardNote)}</p>` : ""}
+      <div class="sum">
+        <div class="sum-row"><span>Subtotal</span><b>${money(t.sub)}</b></div>
+        ${t.offer ? `<div class="sum-row good"><span>${esc(t.r.name)} · ${esc(t.offerLabel)}</span><b>−${money(t.offer)}</b></div>` : ""}
+        ${t.promo ? `<div class="sum-row good"><span>Code ${S.promo}</span><b>−${money(t.promo)}</b></div>` : ""}
+        ${t.reward ? `<div class="sum-row good"><span>Reward · ${esc(t.rewardObj.title)}</span><b>−${money(t.reward)}</b></div>` : ""}
+        <div class="sum-row"><span>Delivery${t.feeNote ? ` <small>(${esc(t.feeNote)})</small>` : ""}</span><b>${fee}</b></div>
+        <div class="sum-row"><span>Service fee</span><b>${money(t.service)}</b></div>
+        ${t.tip ? `<div class="sum-row"><span>Rider tip</span><b>${money(t.tip)}</b></div>` : ""}
+        <div class="sum-row"><span>Tax (8%)</span><b>${money(t.tax)}</b></div>
+        <div class="sum-row total"><span>Total</span><b>${money(t.total)}</b></div>
+      </div>
+      ${minBar(t)}
+      <p class="earn">${icon("gift")}You'll earn <b>${t.earn} points</b></p>
+      <button class="btn primary full big" type="submit" form="co-form" ${t.short ? "disabled" : ""}>Place order · ${money(t.total)}</button>
+      <p class="muted-sm center">Demo checkout. No real payment is taken.</p>
+    </div>`;
 }
 
-/* ---------- 6. Tracking, orders, account, addresses ---------- */
+/* --- Tracking --- */
 function autoStatus(o){
   if (o.manual || o.status === "Cancelled") return o.status;
-  const e = (Date.now() - (o.createdAt || o.id)) / 1000;
+  const e = (Date.now() - o.createdAt) / 1000;
   let s = FLOW[0];
   STAGE_SECONDS.forEach((sec, i) => { if (e >= sec) s = FLOW[i]; });
   return s;
 }
-function syncOrderStatuses(){
+function syncStatuses(){
   let changed = false;
-  orders.forEach(o => { const s = autoStatus(o); if (s !== o.status){ o.status = s; changed = true; } });
+  S.orders.forEach(o => { const s = autoStatus(o); if (s !== o.status){ o.status = s; changed = true; } });
   if (changed) save();
-  return changed;
 }
 function routeProgress(o){
   if (o.status === "Completed") return 1;
   if (o.status !== "On the way") return 0;
   if (o.manual) return 0.5;
-  const e = (Date.now() - (o.createdAt || o.id)) / 1000;
-  return Math.min(1, Math.max(0, (e - STAGE_SECONDS[2]) / (STAGE_SECONDS[3] - STAGE_SECONDS[2])));
+  const e = (Date.now() - o.createdAt) / 1000;
+  return clamp((e - STAGE_SECONDS[2]) / (STAGE_SECONDS[3] - STAGE_SECONDS[2]), 0, 1);
 }
-
-function renderTracking(full){
-  syncOrderStatuses();
-  const o = orders.find(x => x.id === trackingOrderId) || orders[0];
-  if (!o){ $("#success-message").textContent = "No orders yet."; return; }
-  trackingOrderId = o.id;
+let trackTimer = null;
+function renderTrack(rt){
+  syncStatuses();
+  const o = S.orders.find(x => String(x.id) === String(rt.id)) || S.orders[0];
+  const el = $("#page-track");
+  if (!o){ el.innerHTML = emptyState("receipt", "No orders yet", "", `<a class="btn primary" href="#/browse">Order something</a>`); return; }
+  const r = restaurant(o.rid);
   const pickup = o.method === "Pickup";
-  const idx = FLOW.indexOf(o.status), p = routeProgress(o);
-
-  if (full){
-    $("#success-message").textContent = `Thanks, ${o.name}. Order #${String(o.id).slice(-6)} from ${o.restaurantName || o.items[0]?.restaurant || "the restaurant"} has been received.`;
-    const labels = pickup ? ["Order placed", "Preparing", "Ready for pickup", "Picked up"] : ["Order placed", "Preparing", "On the way", "Delivered"];
-    const icons = pickup ? ["🧾", "👨‍🍳", "🛍️", "✅"] : ["🧾", "👨‍🍳", "🛵", "🏠"];
-    $("#track-steps").innerHTML = labels.map((l, i) => `<div class="track-step" data-step="${i}"><span class="dot">${icons[i]}</span><span>${l}</span></div>`).join("");
-    $(".track-map-wrap").classList.toggle("hidden", pickup);
-    const extras = [o.schedule && o.schedule !== "ASAP" ? `🗓️ ${esc(o.schedule)}` : null, o.payment ? `💳 ${esc(o.payment)}` : null, o.contactless ? "🚪 Contactless" : null, o.cutlery ? "🍴 Cutlery" : null].filter(Boolean).join(" · ");
-    $("#success-bill").innerHTML = `<strong>Order #${String(o.id).slice(-6)}</strong> · ${esc(o.method)}<br>${esc(o.name)} · ${esc(o.phone)}<br>${pickup ? "Pickup at the restaurant" : `${esc(o.buildingNumber)}, Apt ${esc(o.aptNumber)}, ${esc(o.address)}, ${esc(o.city)}`}${extras ? "<br>" + extras : ""}<hr>${o.items.map(i => `${esc(i.name)} × ${i.qty}${i.options ? ` <small>(${esc(i.options)})</small>` : ""} — ${money(i.price * i.qty)}`).join("<br>")}<hr>Subtotal: ${money(o.subtotal)}${o.discount ? `<br>Discounts: −${money(o.discount)}` : ""}${o.deliveryFee != null ? `<br>Delivery: ${money(o.deliveryFee)}` : ""}${o.serviceFee ? `<br>Service fee: ${money(o.serviceFee)}` : ""}${o.tip ? `<br>Rider tip: ${money(o.tip)}` : ""}<br>Tax (8%): ${money(o.tax)}<br><strong>Total: ${money(o.total)}</strong>`;
-  }
-
-  // ETA line
-  let eta;
-  if (o.status === "Cancelled") eta = "This order was cancelled.";
-  else if (o.status === "Completed") eta = pickup ? "Picked up — enjoy your meal! 🎉" : "Delivered — enjoy your meal! 🎉";
-  else {
-    const frac = idx < 2 ? idx * 0.2 : 0.4 + 0.6 * p;
-    const mins = Math.max(1, Math.round((o.eta || 30) * (1 - frac)));
-    eta = `${pickup ? "Ready in" : "Arriving in"} ~${mins} min · ${o.status}`;
-  }
-  $("#track-eta").textContent = eta;
-
-  $$(".track-step").forEach(s => {
-    const i = Number(s.dataset.step);
-    s.classList.toggle("done", i < idx || o.status === "Completed");
-    s.classList.toggle("current", i === idx && o.status !== "Completed");
-  });
-  const ratio = o.status === "Cancelled" ? 0 : Math.min(1, (Math.max(0, idx) + (idx === 2 ? p : 0)) / 3);
-  $("#track-steps").style.setProperty("--progress-ratio", ratio);
-
-  // Map rider
-  const route = $("#track-route"), prog = $("#track-progress"), rider = $("#track-rider");
-  if (route && route.getTotalLength){
-    const len = route.getTotalLength();
-    prog.style.strokeDasharray = len;
-    prog.style.strokeDashoffset = len * (1 - p);
-    const pt = route.getPointAtLength(len * p);
-    rider.style.transform = `translate(${pt.x}px, ${pt.y}px)`;
-  }
-  if (o.status === "Completed" || o.status === "Cancelled") clearInterval(trackTimer);
-}
-
-function renderOrders(){
-  syncOrderStatuses();
-  $$("[data-orders-tab]").forEach(b => b.classList.toggle("active", b.dataset.ordersTab === ordersTab));
-  const active = o => !["Completed", "Cancelled"].includes(o.status);
-  const list = orders.filter(o => ordersTab === "active" ? active(o) : !active(o));
-  $("#orders-list").innerHTML = list.map((o, i) => {
-    const cls = o.status === "Completed" ? "completed" : o.status === "Cancelled" ? "cancelled" : "live";
-    const stars = o.status === "Completed" ? `<div class="stars" aria-label="Rate this order">${[1, 2, 3, 4, 5].map(n => `<button class="${n <= (o.rating || 0) ? "on" : ""}" data-rate="${o.id}:${n}" aria-label="${n} stars">★</button>`).join("")}</div>` : "";
-    return `<div class="order-card" style="--i:${i}">
-      <img src="${esc(o.items[0]?.image || "")}" alt="">
-      <div><h3>${esc(o.restaurantName || o.items[0]?.restaurant || "Order")} <span class="status-pill ${cls}">${esc(o.status)}</span></h3>
-        <p>#${String(o.id).slice(-6)} · ${esc(o.date)} · ${esc(o.method)}</p>
-        <p>${o.items.map(it => `${esc(it.name)} ×${it.qty}`).join(" · ")}</p>
-        <p><strong>${money(o.total)}</strong></p></div>
-      <div class="order-actions">
-        <div class="row">${active(o) ? `<button class="primary-button" data-track="${o.id}">Track live <span>→</span></button>` : `<button class="ghost-button" data-track="${o.id}">Receipt</button><button class="primary-button" data-reorder="${o.id}">↻ Reorder</button>`}</div>
-        ${stars}
+  const steps = pickup ? ["Order placed", "Preparing", "Ready for pickup", "Picked up"] : ["Order placed", "Preparing", "On the way", "Delivered"];
+  const rider = RIDERS[hash(o.id) % RIDERS.length];
+  el.innerHTML = `
+    <div class="track-layout">
+      <div class="track-map ${pickup ? "is-pickup" : ""}" style="--tile:${r ? restaurantColor(r) : "#F6C344"}">
+        <div class="gl-slot" data-gl="map"></div>
+        <div class="map-fallback"><div class="mf-road"><i id="mf-dot"></i></div></div>
+        <div class="eta-card"><small id="tr-label"></small><strong id="tr-eta"></strong></div>
+      </div>
+      <div class="track-side">
+        <p class="muted-sm">Order #${String(o.id).slice(-6)} · ${esc(o.date)}</p>
+        <h1>${esc(r?.name || o.rname)}</h1>
+        <ol class="t-steps" id="tr-steps">${steps.map((s, i) => `<li data-i="${i}"><span class="dot">${icon("check")}</span>${s}</li>`).join("")}</ol>
+        ${pickup ? "" : `<div class="rider">
+          <span class="avatar">${rider[0]}</span>
+          <div><b>${rider}</b><small>Your rider · scooter ${1000 + hash(o.id) % 8999}</small></div>
+          <button class="round" data-action="demo" data-msg="Calling isn't connected in this demo." aria-label="Call rider">${icon("phone")}</button>
+          <button class="round" data-action="demo" data-msg="Chat isn't connected in this demo." aria-label="Message rider">${icon("chat")}</button>
+        </div>`}
+        <details class="receipt" ${rt.params.get("receipt") ? "open" : ""}>
+          <summary>Order details ${icon("down")}</summary>
+          <ul>${o.items.map(i => `<li><span>${i.qty}× ${esc(i.name)}${i.options ? `<small>${esc(i.options)}</small>` : ""}</span><b>${money(i.price * i.qty)}</b></li>`).join("")}</ul>
+          <div class="sum">
+            <div class="sum-row"><span>Subtotal</span><b>${money(o.subtotal)}</b></div>
+            ${o.discount ? `<div class="sum-row good"><span>Discounts</span><b>−${money(o.discount)}</b></div>` : ""}
+            <div class="sum-row"><span>Delivery</span><b>${money(o.deliveryFee)}</b></div>
+            <div class="sum-row"><span>Service fee</span><b>${money(o.serviceFee)}</b></div>
+            ${o.tip ? `<div class="sum-row"><span>Tip</span><b>${money(o.tip)}</b></div>` : ""}
+            <div class="sum-row"><span>Tax</span><b>${money(o.tax)}</b></div>
+            <div class="sum-row total"><span>Total</span><b>${money(o.total)}</b></div>
+          </div>
+          <p class="muted-sm">${esc(o.payment)} · ${pickup ? "Pickup" : esc(`${o.buildingNumber}, ${o.aptNumber}, ${o.address}, ${o.city}`)}${o.schedule !== "ASAP" ? " · " + esc(o.schedule) : ""}</p>
+        </details>
+        <div class="track-actions" id="tr-actions"></div>
       </div>
     </div>`;
-  }).join("") || `<div class="empty-state"><div class="big">${ordersTab === "active" ? "🛵" : "🧾"}</div><h3>${ordersTab === "active" ? "No active orders right now." : "No past orders yet."}</h3><button class="primary-button" data-page="restaurants" data-preset="all">Order something tasty <span>→</span></button></div>`;
+  updateTrack(o.id);
+  F3D.mountMap(pickup);
+  clearInterval(trackTimer);
+  trackTimer = setInterval(() => { if (current.name !== "track") return clearInterval(trackTimer); updateTrack(o.id); }, 1000);
 }
-
-function reorder(id){
-  const o = orders.find(x => String(x.id) === String(id)); if (!o) return;
-  const lines = o.items.map(it => ({it, d: dish(it.id)})).filter(x => x.d && x.d.available);
-  if (!lines.length){ toast("These items are no longer available."); return; }
-  const rid = lines[0].d.restaurantId;
-  if (cart.lines.length && cart.restaurantId !== rid && !confirm("Replace your current cart with this order?")) return;
-  if (cart.restaurantId !== rid) cart.lines = [];
-  cart.restaurantId = rid;
-  lines.forEach(({it, d}) => {
-    const size = it.size || "regular", addons = it.addons || [], note = it.note || "";
-    const key = lineKey(d.id, size, addons, note);
-    const ex = cart.lines.find(l => l.key === key);
-    if (ex) ex.qty += it.qty; else cart.lines.push({key, dishId: d.id, qty: it.qty, size, addons: [...addons], note});
+function updateTrack(id){
+  syncStatuses();
+  const o = S.orders.find(x => x.id === id); if (!o) return;
+  const idx = FLOW.indexOf(o.status), p = routeProgress(o), pickup = o.method === "Pickup";
+  const done = o.status === "Completed", cancelled = o.status === "Cancelled";
+  let label, eta;
+  if (cancelled){ label = "Status"; eta = "Cancelled"; }
+  else if (done){ label = pickup ? "Picked up" : "Delivered"; eta = "Enjoy!"; }
+  else {
+    const frac = idx < 2 ? idx * 0.2 : 0.4 + 0.6 * p;
+    label = pickup ? "Ready in" : "Arriving in";
+    eta = `${Math.max(1, Math.round(o.eta * (1 - frac)))} min`;
+  }
+  $("#tr-label").textContent = label; $("#tr-eta").textContent = eta;
+  $$("#tr-steps li").forEach(li => {
+    const i = Number(li.dataset.i);
+    li.classList.toggle("done", !cancelled && (i < idx || done));
+    li.classList.toggle("now", !cancelled && i === idx && !done);
   });
-  save(); afterCartChange(); bumpCart();
-  toast("Added your previous order to the cart");
-  openOverlay("cart-drawer");
+  const dot = $("#mf-dot"); if (dot) dot.style.left = (pickup ? (done ? 100 : idx / 3 * 100) : p * 100) + "%";
+  F3D.setMapProgress(pickup ? 0 : p, o.status);
+  const acts = $("#tr-actions");
+  const key = o.status + (o.rating || 0) + (o.issue ? 1 : 0);
+  if (acts && acts.dataset.key !== key){
+    acts.dataset.key = key;
+    acts.innerHTML = (done ? `<div class="rate"><span>Rate this order</span><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${n <= (o.rating || 0) ? "on" : ""}" data-action="rate" data-id="${o.id}" data-n="${n}" aria-label="${n} stars">${icon("star")}</button>`).join("")}</div></div>` : "")
+      + (o.issue ? `<p class="note">${icon("check")}Reported: ${esc(o.issue)}. The restaurant has been notified (demo).</p>`
+        : `<details class="report"><summary>${icon("alert")}Something wrong?</summary><div class="chips">${["Missing item", "Wrong item", "Order is late", "Food was cold"].map(x => `<button class="chip" data-action="report" data-id="${o.id}" data-issue="${x}">${x}</button>`).join("")}</div></details>`)
+      + `<div class="row"><button class="btn ghost" data-action="reorder" data-id="${o.id}">${icon("redo")}Reorder</button><a class="btn ghost" href="#/orders">All orders</a></div>`;
+  }
+  if (done || cancelled) clearInterval(trackTimer);
 }
 
+/* --- Orders --- */
+let ordersTab = "active";
+function renderOrders(){
+  syncStatuses();
+  const isActive = o => !["Completed", "Cancelled"].includes(o.status);
+  const list = S.orders.filter(o => ordersTab === "active" ? isActive(o) : !isActive(o));
+  $("#page-orders").innerHTML = `
+    <div class="page-head"><h1>Orders</h1></div>
+    ${segHTML("tab", [["active", `Active <b>${S.orders.filter(isActive).length}</b>`], ["past", "Past"]], ordersTab, "orders-tab")}
+    <div class="order-list">
+      ${list.map(o => {
+        const r = restaurant(o.rid);
+        const cls = o.status === "Completed" ? "ok" : o.status === "Cancelled" ? "bad" : "live";
+        return `<article class="order rv">
+          <div class="order-art" style="--tile:${r ? restaurantColor(r) : "#F6C344"}">${r ? thumb(restaurantModel(r), r.image) : ""}</div>
+          <div class="order-main">
+            <div class="order-top"><h3>${esc(r?.name || o.rname)}</h3><span class="status ${cls}">${esc(o.status)}</span></div>
+            <p>${o.items.map(i => `${i.qty}× ${esc(i.name)}`).join(", ")}</p>
+            <p class="muted-sm">${esc(o.date)} · ${esc(o.method)} · <b>${money(o.total)}</b></p>
+          </div>
+          <div class="order-actions">
+            ${isActive(o) ? `<a class="btn small primary" href="#/track/${o.id}">Track ${icon("arrow")}</a>`
+              : `<a class="btn small ghost" href="#/track/${o.id}?receipt=1">Receipt</a><button class="btn small primary" data-action="reorder" data-id="${o.id}">${icon("redo")}Reorder</button>`}
+            ${o.status === "Completed" ? `<div class="stars sm">${[1, 2, 3, 4, 5].map(n => `<button class="${n <= (o.rating || 0) ? "on" : ""}" data-action="rate" data-id="${o.id}" data-n="${n}" aria-label="${n} stars">${icon("star")}</button>`).join("")}</div>` : ""}
+          </div>
+        </article>`;
+      }).join("") || emptyState(ordersTab === "active" ? "bike" : "receipt", ordersTab === "active" ? "No active orders" : "No past orders yet", "", `<a class="btn primary" href="#/browse">Find something to eat</a>`)}
+    </div>`;
+}
+
+/* --- Account --- */
 function renderAccount(){
-  $("#profile-name").value = profile.name || "";
-  $("#profile-phone").value = profile.phone || "";
-  $("#pro-card").innerHTML = profile.pro
-    ? `<p class="eyebrow gold">AKELNY PRO · ACTIVE</p><h2>You're a Pro member 👑</h2><ul><li>Free delivery on every order</li><li>Shown at checkout automatically</li></ul><button class="ghost-button" data-toggle-pro>Cancel membership (demo)</button>`
-    : `<p class="eyebrow gold">AKELNY PRO</p><h2>Free delivery, every time.</h2><p>Demo membership: no payment is taken. Turn it on to see delivery fees disappear at checkout.</p><button class="primary-button gold-button" data-toggle-pro>Join Akelny Pro <span>→</span></button>`;
-  $("#account-addresses").innerHTML = addresses.map(a => `
-    <div class="address-option ${a.id === selectedAddressId ? "active" : ""}">
-      <span class="ico">${a.label === "Work" ? "💼" : a.label === "Home" ? "🏠" : "📍"}</span>
-      <span><strong>${esc(a.label)}${a.id === selectedAddressId ? " · default" : ""}</strong>${esc(a.building)}, Apt ${esc(a.apt)}, ${esc(a.street)}, ${esc(a.city)}</span>
-      <button class="link-button" data-select-address="${a.id}">Use</button>
-      <button class="link-button danger-text" style="margin:0" data-del-address="${a.id}">Delete</button>
-    </div>`).join("") || '<p class="muted">No saved addresses yet.</p>';
-  const favs = restaurants.filter(r => favorites.includes(r.id));
-  $("#account-favs").innerHTML = favs.map(r => `<div class="fav-mini" data-restaurant="${esc(r.id)}"><img src="${esc(r.image)}" alt=""><span>${esc(r.name)}</span><button class="fav-btn on" style="position:static" data-fav="${esc(r.id)}" aria-label="Remove favorite">♥</button></div>`).join("") || '<p class="muted">Tap ♡ on any restaurant to save it here.</p>';
+  const favs = S.restaurants.filter(r => S.favs.includes(r.id));
+  const t = tierInfo();
+  $("#page-account").innerHTML = `
+    <div class="page-head"><h1>Account</h1></div>
+    <div class="acct-grid">
+      <form class="card" id="profile-form">
+        <h3>Profile</h3>
+        <label class="fld"><span>Full name</span><input id="pf-name" value="${esc(S.profile.name)}" autocomplete="name"></label>
+        <label class="fld"><span>Phone</span><input id="pf-phone" type="tel" value="${esc(S.profile.phone)}" autocomplete="tel"></label>
+        <button class="btn primary" type="submit">Save</button>
+      </form>
+      <div class="card pro ${S.profile.pro ? "on" : ""}">
+        <h3>${icon("crown")}Akelny Pro</h3>
+        <p>${S.profile.pro ? "You're a member. Delivery is free on every order." : "Free delivery on every order. Demo membership, no payment taken."}</p>
+        <label class="switch row light"><input type="checkbox" data-action="toggle-pro" ${S.profile.pro ? "checked" : ""}><span class="track"><i></i></span>${S.profile.pro ? "Membership on" : "Turn on Pro"}</label>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Addresses</h3><button class="btn small ghost" data-action="open-address">${icon("plus")}Add</button></div>
+        ${S.addresses.map(x => `<div class="addr-row ${x.id === S.addrId ? "on" : ""}">${icon(x.label === "Work" ? "store" : "home")}<span><b>${esc(x.label)}</b>${esc(x.building)}, ${esc(x.apt)}, ${esc(x.street)}, ${esc(x.city)}</span>
+          ${x.id === S.addrId ? `<em>Default</em>` : `<button class="link" data-action="select-address" data-id="${x.id}">Use</button>`}
+          <button class="round sm" data-action="delete-address" data-id="${x.id}" aria-label="Delete address">${icon("trash")}</button></div>`).join("") || `<p class="muted-sm">No saved addresses yet.</p>`}
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Saved restaurants</h3><a class="link" href="#/browse?f=favs">See all</a></div>
+        ${favs.map(r => `<a class="fav-row" href="#/r/${r.id}"><span class="mini-tile" style="--tile:${restaurantColor(r)}">${thumb(restaurantModel(r), r.image)}</span><b>${esc(r.name)}</b>${icon("right")}</a>`).join("") || `<p class="muted-sm">Tap the heart on a restaurant to save it.</p>`}
+      </div>
+      <a class="card link-card" href="#/rewards"><h3>${icon("gift")}${S.points} points</h3><p>${t.cur.name} member${t.next ? ` · ${t.next.at - S.lifetime} points to ${t.next.name}` : ""}</p></a>
+      <div class="card">
+        <h3>Demo data</h3>
+        <p class="muted-sm">Everything is saved in this browser only. Reset to start fresh.</p>
+        <button class="btn ghost danger" data-action="reset">Reset demo data</button>
+      </div>
+    </div>`;
 }
 
-function renderAddressModal(){
-  $("#address-list").innerHTML = addresses.map(a => `
-    <button class="address-option ${a.id === selectedAddressId ? "active" : ""}" data-select-address="${a.id}">
-      <span class="ico">${a.label === "Work" ? "💼" : a.label === "Home" ? "🏠" : "📍"}</span>
-      <span><strong>${esc(a.label)}</strong>${esc(a.building)}, Apt ${esc(a.apt)}, ${esc(a.street)}, ${esc(a.city)}</span>
-      ${a.id === selectedAddressId ? "✓" : ""}
-    </button>`).join("") + (mode === "Pickup"
-      ? `<button class="address-option" data-mode="Delivery"><span class="ico">🛵</span><span><strong>Switch to delivery</strong>You're in pickup mode</span></button>`
-      : `<button class="address-option" data-mode="Pickup"><span class="ico">🛍️</span><span><strong>Pick up instead</strong>Collect from the restaurant, no delivery fee</span></button>`);
-}
-
-function selectAddress(id){
-  selectedAddressId = id; save(); updateAddressLabel();
-  if (mode === "Pickup"){ mode = "Delivery"; save(); syncModeUI(); }
-  if (currentPage === "checkout") fillAddressFields(selectedAddress());
-  toast(`📍 Delivering to ${selectedAddress()?.label || "your address"}`);
-}
-
-/* --- Overlays --- */
-function openOverlay(id){
-  if (id === "address") id = "address-modal";
-  if (id === "cart") id = "cart-drawer";
-  if (id === "address-modal") renderAddressModal();
-  if (id === "cart-drawer") renderDrawer();
-  $("#" + id).classList.remove("hidden");
-  document.body.classList.add("locked");
-}
-function closeOverlays(){
-  $$(".modal, .drawer").forEach(m => m.classList.add("hidden"));
-  document.body.classList.remove("locked");
-  itemState = null;
-}
-
-/* --- Global search --- */
-function hideSearchResults(){ $$(".search-results").forEach(b => b.classList.add("hidden")); }
-function renderSearchResults(input, box){
-  const q = input.value.trim().toLowerCase();
-  if (!q){ box.classList.add("hidden"); return; }
-  const rs = activeRestaurants().filter(r => (r.name + " " + r.cuisine).toLowerCase().includes(q)).slice(0, 4);
-  const activeIds = new Set(activeRestaurants().map(r => r.id));
-  const ds = dishes.filter(d => d.available && activeIds.has(d.restaurantId) && (d.name + " " + d.description).toLowerCase().includes(q)).slice(0, 6);
-  box.innerHTML = (rs.length ? `<h5>RESTAURANTS</h5>${rs.map(r => `<button class="result-item" data-restaurant="${esc(r.id)}"><img src="${esc(r.image)}" alt=""><span>${esc(r.name)}<small>${esc(r.cuisine)} · ★ ${meta(r).rating.toFixed(1)} · ${meta(r).etaLabel}</small></span></button>`).join("")}` : "")
-    + (ds.length ? `<h5>DISHES</h5>${ds.map(d => `<button class="result-item" data-restaurant="${esc(d.restaurantId)}" data-item="${esc(d.id)}"><img src="${esc(d.image)}" alt=""><span>${esc(d.name)}<small>${esc(restaurant(d.restaurantId)?.name || "")} · ${money(d.price)}</small></span></button>`).join("")}` : "")
-    + (!rs.length && !ds.length ? `<div class="no-results">No matches for “${esc(input.value)}”.</div>` : `<button class="result-item" data-search-go="${input.id}"><span>See all results for “${esc(input.value)}” →</span></button>`);
-  box.classList.remove("hidden");
-}
-function goSearch(q){
-  applyPreset("all");
-  rFilters.q = q.trim();
-  currentPreset = "search";
-  showPage("restaurants");
-}
-function bindSearch(input, box){
-  input.addEventListener("input", () => renderSearchResults(input, box));
-  input.addEventListener("focus", () => { if (input.value.trim()) renderSearchResults(input, box); });
-  input.addEventListener("keydown", e => {
-    if (e.key === "Enter"){ e.preventDefault(); hideSearchResults(); input.blur(); goSearch(input.value); }
-    if (e.key === "Escape") hideSearchResults();
-  });
-}
-
-/* --- Favorites & promo --- */
-function toggleFav(id){
-  const on = !favorites.includes(id);
-  favorites = on ? [...favorites, id] : favorites.filter(x => x !== id);
-  save();
-  $$(`[data-fav="${CSS.escape(id)}"]`).forEach(b => {
-    b.classList.remove("on"); void b.offsetWidth;
-    b.classList.toggle("on", on); b.textContent = on ? "♥" : "♡";
-  });
-  updateCounts();
-  toast(on ? "♥ Added to favorites" : "Removed from favorites");
-  if (currentPage === "restaurants" && rFilters.favorites) renderRestaurants();
-  if (currentPage === "account") renderAccount();
-}
-
-function applyPromo(code){
-  code = String(code || "").trim().toUpperCase();
-  if (!PROMO_CODES[code]){
-    toast("That promo code isn't valid.");
-    const i = $("#promo-input"); if (i){ i.classList.remove("invalid"); void i.offsetWidth; i.classList.add("invalid"); }
-    return;
-  }
-  appliedPromo = code; save();
-  toast(`🏷️ ${code} applied — ${PROMO_CODES[code].label}`);
-  if (currentPage === "list") renderList();
-  if (currentPage === "checkout") renderCheckoutSummary();
-}
-
-/* ---------- 7. Admin ---------- */
+/* --- Admin --- */
+let adminTab = "orders";
 function renderAdmin(){
-  syncOrderStatuses();
-  const activeCount = orders.filter(o => !["Completed", "Cancelled"].includes(o.status)).length;
-  $("#admin-stats").innerHTML = `
-    <div class="stat-card tilt" style="--i:0"><span>Total orders</span><strong>${orders.length}</strong></div>
-    <div class="stat-card tilt" style="--i:1"><span>Active orders</span><strong>${activeCount}</strong></div>
-    <div class="stat-card tilt" style="--i:2"><span>Sales total</span><strong>${money(orders.reduce((s, o) => s + o.total, 0))}</strong></div>
-    <div class="stat-card tilt" style="--i:3"><span>Restaurants / dishes</span><strong>${restaurants.length} / ${dishes.length}</strong></div>`;
-  $("#admin-orders-panel").innerHTML = `<div class="panel-heading"><h2>Incoming orders</h2><span>${orders.length} TOTAL</span></div>` + (orders.length ? orders.map(o => `<div class="admin-order"><div class="order-main"><strong>#${String(o.id).slice(-6)} · ${esc(o.name)} · ${esc(o.restaurantName || o.items[0]?.restaurant || "")}</strong><small>${esc(o.method)} · ${esc(o.schedule || "ASAP")} · ${esc(o.payment || "Cash")} · ${esc(o.date)} · ${esc(o.phone)}</small><small>${o.method === "Pickup" ? "Pickup at restaurant" : `${esc(o.address)}, ${esc(o.city)} · Building ${esc(o.buildingNumber)} · Apt ${esc(o.aptNumber)}`}${o.notes ? " · Note: " + esc(o.notes) : ""}</small><small>${o.items.map(i => `${esc(i.name)} ×${i.qty}${i.options ? ` (${esc(i.options)})` : ""}`).join(" · ")}</small></div><strong>${money(o.total)}</strong><select data-order-status="${o.id}" aria-label="Order status">${[...FLOW, "Cancelled"].map(s => `<option ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>`).join("") : '<p class="muted">No orders yet.</p>');
-  $("#admin-restaurants").innerHTML = restaurants.map(r => { const m = meta(r); return `<div class="admin-entity"><img src="${esc(r.image)}" alt=""><div class="entity-main"><strong>${esc(r.name)}</strong><small>${esc(r.cuisine)} · ${m.etaLabel} · fee ${money(m.fee)} · min ${money(m.minOrder)} · ${m.promo ? esc(m.promo.label) : "no offer"}</small></div><button data-edit-restaurant="${r.id}">Edit</button><button data-toggle-restaurant="${r.id}">${r.active ? "Pause" : "Activate"}</button><button class="danger" data-delete-restaurant="${r.id}">Delete</button></div>`; }).join("");
-  $("#dish-restaurant").innerHTML = restaurants.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
-  $("#admin-menu").innerHTML = dishes.map(d => `<div class="admin-entity"><img src="${esc(d.image)}" alt=""><div class="entity-main"><strong>${esc(d.name)}</strong><small>${esc(restaurant(d.restaurantId)?.name || "Unknown")} · ${esc(d.category)} · ${money(d.price)} · ${d.available ? "Available" : "Hidden"}</small></div><button data-edit-dish="${d.id}">Edit</button><button data-toggle-dish="${d.id}">${d.available ? "Hide" : "Show"}</button><button class="danger" data-delete-dish="${d.id}">Delete</button></div>`).join("");
-  $$(".admin-tab").forEach(b => b.classList.toggle("active", b.dataset.adminTab === activeAdminTab));
-  ["orders", "restaurants", "menu"].forEach(t => $("#admin-" + t + "-panel").classList.toggle("hidden", t !== activeAdminTab));
+  syncStatuses();
+  const active = S.orders.filter(o => !["Completed", "Cancelled"].includes(o.status)).length;
+  const sales = S.orders.filter(o => o.status !== "Cancelled").reduce((s, o) => s + o.total, 0);
+  $("#page-admin").innerHTML = `
+    <div class="page-head row"><div><h1>Admin</h1><p>Manage restaurants, menus and incoming orders.</p></div><a class="btn ghost" href="#/">View store</a></div>
+    <div class="stats">
+      <div class="stat"><span>Orders</span><b>${S.orders.length}</b></div>
+      <div class="stat"><span>Active now</span><b>${active}</b></div>
+      <div class="stat"><span>Sales</span><b>${money(sales)}</b></div>
+      <div class="stat"><span>Restaurants · dishes</span><b>${S.restaurants.length} · ${S.dishes.length}</b></div>
+    </div>
+    ${segHTML("tab", [["orders", "Orders"], ["restaurants", "Restaurants"], ["menu", "Menu items"]], adminTab, "admin-tab")}
+    <div class="admin-panel">${adminTab === "orders" ? adminOrders() : adminTab === "restaurants" ? adminRestaurants() : adminMenu()}</div>`;
+}
+function adminOrders(){
+  if (!S.orders.length) return `<p class="muted-sm">No orders yet. Place one from the store to see it here.</p>`;
+  return S.orders.map(o => `
+    <div class="a-row">
+      <div class="a-main"><b>#${String(o.id).slice(-6)} · ${esc(o.name)} · ${esc(restaurant(o.rid)?.name || o.rname)}</b>
+        <small>${esc(o.method)} · ${esc(o.schedule)} · ${esc(o.payment)} · ${esc(o.date)} · ${esc(o.phone)}</small>
+        <small>${o.method === "Pickup" ? "Pickup" : esc(`${o.buildingNumber}, ${o.aptNumber}, ${o.address}, ${o.city}`)}${o.notes ? " · Note: " + esc(o.notes) : ""}${o.contactless ? " · Contactless" : ""}${o.cutlery ? " · Cutlery" : ""}</small>
+        <small>${o.items.map(i => `${i.qty}× ${esc(i.name)}${i.options ? ` (${esc(i.options)})` : ""}`).join(" · ")}</small>
+        ${o.issue ? `<small class="bad">Customer reported: ${esc(o.issue)}</small>` : ""}
+      </div>
+      <b>${money(o.total)}</b>
+      <select data-order-status="${o.id}" aria-label="Status">${[...FLOW, "Cancelled"].map(s => `<option ${o.status === s ? "selected" : ""}>${s}</option>`).join("")}</select>
+    </div>`).join("");
+}
+function adminRestaurants(){
+  return `
+    <form class="a-form" id="restaurant-form">
+      <input type="hidden" id="ar-id">
+      <input id="ar-name" placeholder="Restaurant name" required>
+      <input id="ar-cuisine" placeholder="Cuisine (e.g. Burgers · American)" required>
+      <input id="ar-desc" placeholder="Short description" required>
+      <input id="ar-image" placeholder="Photo URL (optional, used if 3D is unavailable)">
+      <input id="ar-eta" type="number" min="5" placeholder="Delivery minutes (blank = auto)">
+      <input id="ar-fee" type="number" min="0" step="0.01" placeholder="Delivery fee $ (blank = auto)">
+      <input id="ar-min" type="number" min="0" step="0.5" placeholder="Minimum order $ (blank = auto)">
+      <select id="ar-offer"><option value="auto">Offer: automatic</option><option value="none">Offer: none</option><option value="freedel">Offer: free delivery</option><option value="pct10">Offer: 10% off</option><option value="pct20">Offer: 20% off</option></select>
+      <label class="color-fld"><span>Tile colour</span><input id="ar-color" type="color" value="#F6C344"></label>
+      <button class="btn primary" type="submit">Save restaurant</button>
+    </form>
+    ${S.restaurants.map(r => { const m = meta(r); return `
+      <div class="a-row"><span class="mini-tile" style="--tile:${restaurantColor(r)}">${thumb(restaurantModel(r), r.image)}</span>
+        <div class="a-main"><b>${esc(r.name)}</b><small>${esc(r.cuisine)} · ${m.etaLabel} · fee ${money(m.fee)} · min ${money(m.min)} · ${m.offer ? esc(m.offer.label) : "no offer"}${r.active ? "" : " · paused"}</small></div>
+        <button class="btn small ghost" data-action="a-edit-r" data-id="${r.id}">${icon("edit")}Edit</button>
+        <button class="btn small ghost" data-action="a-toggle-r" data-id="${r.id}">${r.active ? "Pause" : "Activate"}</button>
+        <button class="btn small ghost danger" data-action="a-del-r" data-id="${r.id}">${icon("trash")}</button></div>`; }).join("")}`;
+}
+function adminMenu(){
+  return `
+    <form class="a-form" id="dish-form">
+      <input type="hidden" id="ad-id">
+      <select id="ad-rest" required>${S.restaurants.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}</select>
+      <input id="ad-name" placeholder="Dish name (the 3D model is picked from the name)" required>
+      <select id="ad-cat">${CATEGORIES.map(c => `<option ${c === "Main Dishes" ? "selected" : ""}>${c}</option>`).join("")}</select>
+      <input id="ad-price" type="number" min="0.01" step="0.01" placeholder="Price $" required>
+      <input id="ad-was" type="number" min="0" step="0.01" placeholder="Was price $ (deals, optional)">
+      <input id="ad-kcal" type="number" min="0" step="10" placeholder="Calories (optional)">
+      <input id="ad-desc" placeholder="Description" required>
+      <input id="ad-image" placeholder="Photo URL (optional)">
+      <button class="btn primary" type="submit">Save menu item</button>
+    </form>
+    ${S.dishes.map(d => `
+      <div class="a-row"><span class="mini-tile" style="--tile:${restaurant(d.restaurantId) ? restaurantColor(restaurant(d.restaurantId)) : "#ddd"}">${thumb(dishInfo(d).model, d.image)}</span>
+        <div class="a-main"><b>${esc(d.name)}</b><small>${esc(restaurant(d.restaurantId)?.name || "No restaurant")} · ${esc(d.category)} · ${money(d.price)} · ${d.available ? "On menu" : "Hidden"}</small></div>
+        <button class="btn small ghost" data-action="a-edit-d" data-id="${d.id}">${icon("edit")}Edit</button>
+        <button class="btn small ghost" data-action="a-toggle-d" data-id="${d.id}">${d.available ? "Hide" : "Show"}</button>
+        ${d.builder ? "" : `<button class="btn small ghost danger" data-action="a-del-d" data-id="${d.id}">${icon("trash")}</button>`}</div>`).join("")}`;
 }
 
-function saveRestaurant(event){
-  event.preventDefault();
-  const id = $("#restaurant-edit-id").value || "r" + Date.now();
-  const old = restaurant(id);
-  const promo = $("#restaurant-promo").value;
-  const obj = {
-    id, name: $("#restaurant-name").value.trim(), cuisine: $("#restaurant-cuisine").value.trim(),
-    image: $("#restaurant-image").value.trim(), description: $("#restaurant-description").value.trim(),
-    active: old ? old.active : true,
-    eta: num($("#restaurant-eta").value) ?? undefined,
-    deliveryFee: num($("#restaurant-fee").value) ?? undefined,
-    minOrder: num($("#restaurant-min").value) ?? undefined,
-    promo: promo === "auto" ? undefined : promo
+/* ---------- 8. Bag, item sheet, address sheet, dialogs ---------- */
+function toast(msg){
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+let confirmResolve = null;
+function confirmBox({title, text, ok = "Continue", cancel = "Cancel", danger = false}){
+  $("#confirm-body").innerHTML = `<h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}
+    <div class="row end"><button class="btn ghost" data-action="confirm-no">${esc(cancel)}</button><button class="btn ${danger ? "danger-fill" : "primary"}" data-action="confirm-yes">${esc(ok)}</button></div>`;
+  openOverlay("confirm-sheet");
+  return new Promise(res => { confirmResolve = res; });
+}
+function settleConfirm(v){
+  closeOverlay("confirm-sheet");
+  if (confirmResolve){ const r = confirmResolve; confirmResolve = null; r(v); }
+}
+
+function openOverlay(id){
+  const el = $("#" + id); if (!el) return;
+  el.classList.remove("hidden", "closing");
+  document.body.classList.add("locked");
+  requestAnimationFrame(() => el.classList.add("open"));
+}
+function closeOverlay(id){
+  const el = $("#" + id); if (!el || el.classList.contains("hidden")) return;
+  el.classList.remove("open"); el.classList.add("closing");
+  setTimeout(() => { el.classList.add("hidden"); el.classList.remove("closing"); if (!$$(".overlay:not(.hidden)").length) document.body.classList.remove("locked"); }, REDUCED ? 0 : 260);
+  if (id === "item-sheet"){ F3D.stopItem(); itemState = null; }
+}
+function closeAll(){ ["item-sheet", "address-sheet", "bag-drawer"].forEach(closeOverlay); if (confirmResolve) settleConfirm(false); }
+
+async function addLine(d, sel, qty = 1, note = "", srcImg){
+  if (!d || !d.available) return false;
+  const r = restaurant(d.restaurantId);
+  if (!r || !r.active){ toast("This restaurant isn't taking orders right now."); return false; }
+  if (S.bag.lines.length && S.bag.rid && S.bag.rid !== d.restaurantId){
+    const ok = await confirmBox({title: "Start a new bag?", text: `Your bag has items from ${restaurant(S.bag.rid)?.name || "another restaurant"}. Adding this will clear them.`, ok: "Start new bag"});
+    if (!ok) return false;
+    S.bag.lines = [];
+  }
+  S.bag.rid = d.restaurantId;
+  const key = lineKey(d.id, sel, note);
+  const ex = S.bag.lines.find(l => l.key === key);
+  if (ex) ex.qty += qty;
+  else S.bag.lines.push({key, dishId: d.id, qty, sel: JSON.parse(JSON.stringify(sel)), note: note.trim()});
+  save();
+  flyToBag(srcImg);
+  updateBagUI();
+  toast(`Added ${qty > 1 ? qty + " × " : ""}${d.name}`);
+  return true;
+}
+function changeLine(key, delta){
+  const l = S.bag.lines.find(x => x.key === key); if (!l) return;
+  l.qty += delta;
+  if (l.qty <= 0) S.bag.lines = S.bag.lines.filter(x => x !== l);
+  if (!S.bag.lines.length){ S.bag.rid = null; }
+  save(); updateBagUI();
+}
+function quickAdd(id, btn){
+  const d = dish(id); if (!d) return;
+  if (d.builder){ openItem(id); return; }
+  const img = btn?.closest(".d-card, .deal-card")?.querySelector("img.thumb");
+  addLine(d, defaultSel(d), 1, "", img);
+}
+function dishDec(id){
+  const lines = S.bag.lines.filter(l => l.dishId === id);
+  const l = lines[lines.length - 1]; if (l) changeLine(l.key, -1);
+}
+
+function updateBagUI(){
+  const t = totals(), n = bagCount();
+  $("#bag-count").textContent = n;
+  $("#bag-total").textContent = money(t.sub);
+  $(".bag-btn").classList.toggle("has", n > 0);
+  $$("[data-stepper]").forEach(slot => { const d = dish(slot.dataset.stepper); if (d) slot.innerHTML = stepperHTML(d); });
+  renderMiniBag();
+  if (!$("#bag-drawer").classList.contains("hidden")) renderBagDrawer();
+  if (current.name === "checkout"){ if (!n) renderCheckout(); else renderCoSide(); }
+  const fb = $("#float-bag");
+  const showFloat = n > 0 && ["home", "browse", "r", "deals"].includes(current.name);
+  fb.classList.toggle("hidden", !showFloat);
+  if (showFloat) fb.innerHTML = `<span class="fb-count">${n}</span><span>View bag</span><b>${money(t.sub)}</b>`;
+  $("#points-badge").textContent = S.points;
+  hydrateThumbs();
+}
+function bumpBag(){ const b = $(".bag-btn"); b.classList.remove("bump"); void b.offsetWidth; b.classList.add("bump"); }
+
+function renderBagDrawer(){
+  const t = totals(), el = $("#bag-body");
+  if (!t.rows.length){
+    el.innerHTML = `<div class="drawer-head"><h3>Your bag</h3><button class="round" data-action="close" aria-label="Close">${icon("close")}</button></div>
+      ${emptyState("bag", "Your bag is empty", "Find something tasty and it'll show up here.", `<a class="btn primary" href="#/browse">Browse restaurants</a>`)}`;
+    return;
+  }
+  el.innerHTML = `
+    <div class="drawer-head"><div><h3>Your bag</h3><p class="muted-sm">${esc(t.r?.name || "")} · ${S.mode}</p></div><button class="round" data-action="close" aria-label="Close">${icon("close")}</button></div>
+    <div class="drawer-lines">${bagLinesHTML(t, false)}</div>
+    <div class="drawer-foot">
+      ${minBar(t)}
+      <div class="sum-row"><span>Subtotal</span><b>${money(t.sub)}</b></div>
+      ${t.offer ? `<div class="sum-row good"><span>${esc(t.offerLabel)}</span><b>−${money(t.offer)}</b></div>` : ""}
+      <a class="btn primary full big ${t.short ? "disabled" : ""}" href="#/checkout" ${t.short ? 'aria-disabled="true" data-action="need-min"' : ""}>Go to checkout ${icon("arrow")}</a>
+      <button class="link danger" data-action="clear-bag">Clear bag</button>
+    </div>`;
+  hydrateThumbs();
+}
+
+/* --- Item sheet --- */
+let itemState = null;
+function openItem(id){
+  const d = dish(id); if (!d) return;
+  const r = restaurant(d.restaurantId);
+  const info = dishInfo(d);
+  itemState = {id, sel: d.builder && current.name === "home" ? JSON.parse(JSON.stringify(HB.sel)) : defaultSel(d), qty: 1};
+  $("#item-sheet-body").innerHTML = `
+    <button class="round sheet-x" data-action="close" aria-label="Close">${icon("close")}</button>
+    <div class="item-grid">
+      <div class="item-stage" style="--tile:${r ? restaurantColor(r) : "#F6C344"}">
+        <div class="gl-slot" data-gl="item"></div>
+        ${thumb(info.model, d.image, "stage-fallback")}
+        <span class="stage-hint">${icon("spin")}Drag to spin</span>
+      </div>
+      <div class="item-info">
+        <p class="muted-sm">${esc(r?.name || "")}</p>
+        <h2>${esc(d.name)}</h2>
+        <p>${esc(d.description)}</p>
+        <div class="item-meta"><span>${info.kcal} kcal</span>${info.veg ? `<span class="tag veg">${icon("leaf")}Veg</span>` : ""}${info.spicy ? `<span class="tag spicy">${icon("flame")}Spicy</span>` : ""}${d.was ? `<span class="tag hot">Save ${money(d.was - d.price)}</span>` : ""}</div>
+        <div id="item-groups"></div>
+        <label class="fld"><span>Special instructions</span><textarea id="item-note" rows="2" maxlength="120" placeholder="Anything the kitchen should know?"></textarea></label>
+      </div>
+    </div>
+    <div class="item-foot">
+      <div class="stepper big"><button data-action="item-qty" data-d="-1" aria-label="Less">${icon("minus")}</button><span id="item-qty">1</span><button data-action="item-qty" data-d="1" aria-label="More">${icon("plus")}</button></div>
+      <button class="btn primary grow big" data-action="item-add" id="item-add"></button>
+    </div>`;
+  renderItemGroups();
+  openOverlay("item-sheet");
+  hydrateThumbs();
+  F3D.mountItem(d, itemState.sel);
+}
+function renderItemGroups(){
+  const d = dish(itemState.id);
+  $("#item-groups").innerHTML = groupsFor(d).filter(g => groupVisible(g, itemState.sel)).map(g => {
+    const hint = g.type === "one" ? "Pick 1" : g.max ? `Up to ${g.max}` : "Optional";
+    return `<fieldset class="og"><legend>${g.title}<small>${hint}</small></legend>
+      ${g.options.map(o => {
+        const on = (itemState.sel[g.id] || []).includes(o.id);
+        return `<label class="og-opt"><input type="${g.type === "one" ? "radio" : "checkbox"}" name="og-${g.id}" value="${o.id}" data-g="${g.id}" ${on ? "checked" : ""}><span class="mark"></span><span class="og-label">${esc(o.label)}</span>${o.price ? `<small>+${money(o.price)}</small>` : ""}</label>`;
+      }).join("")}</fieldset>`;
+  }).join("");
+  updateItemFoot();
+}
+function updateItemFoot(){
+  const d = dish(itemState.id);
+  $("#item-qty").textContent = itemState.qty;
+  $("#item-add").innerHTML = `Add ${itemState.qty} · ${money(unitPrice(d, itemState.sel) * itemState.qty)}`;
+}
+
+/* --- Address sheet --- */
+let addrLabel = "Home";
+function openAddress(){
+  $("#address-sheet-body").innerHTML = `
+    <button class="round sheet-x" data-action="close" aria-label="Close">${icon("close")}</button>
+    <h2>Where to?</h2>
+    <div class="addr-list">
+      ${S.addresses.map(x => `<button class="addr-opt ${x.id === S.addrId && S.mode === "Delivery" ? "on" : ""}" data-action="select-address" data-id="${x.id}">${icon(x.label === "Work" ? "store" : "home")}<span><b>${esc(x.label)}</b>${esc(x.building)}, ${esc(x.apt)}, ${esc(x.street)}, ${esc(x.city)}</span>${x.id === S.addrId && S.mode === "Delivery" ? icon("check") : ""}</button>`).join("")}
+      <button class="addr-opt ${S.mode === "Pickup" ? "on" : ""}" data-action="mode" data-mode="${S.mode === "Pickup" ? "Delivery" : "Pickup"}">${icon(S.mode === "Pickup" ? "bike" : "store")}<span><b>${S.mode === "Pickup" ? "Switch to delivery" : "I'll pick it up"}</b>${S.mode === "Pickup" ? "You're in pickup mode" : "Collect from the restaurant, no delivery fee"}</span></button>
+    </div>
+    <form id="address-form" class="addr-form">
+      <h3>New address</h3>
+      ${segHTML("label", [["Home", "Home"], ["Work", "Work"], ["Other", "Other"]], addrLabel, "addr-label")}
+      <div class="grid-2"><label class="fld"><span>Building *</span><input id="na-building" required></label><label class="fld"><span>Floor / apt *</span><input id="na-apt" required></label></div>
+      <label class="fld"><span>Street & area *</span><input id="na-street" required></label>
+      <label class="fld"><span>City *</span><input id="na-city" required></label>
+      <button class="btn primary full" type="submit">Save and deliver here</button>
+    </form>`;
+  openOverlay("address-sheet");
+  syncSegs();
+}
+function updateAddressLabel(){
+  const a = selectedAddress();
+  $("#addr-caption").textContent = S.mode === "Pickup" ? "Pickup" : "Deliver to";
+  $("#addr-label").textContent = S.mode === "Pickup" ? "From the restaurant" : a ? `${a.label} · ${a.street}` : "Choose an address";
+}
+function setMode(m){
+  if (m === S.mode) return;
+  S.mode = m; save();
+  updateAddressLabel(); syncSegs();
+  toast(m === "Pickup" ? "Pickup: no delivery fee or tip" : "Delivery is back on");
+  refresh();
+}
+
+/* ---------- 9. Router + page transitions ---------- */
+let current = {name: "home", id: null, params: new URLSearchParams()};
+const PAGES = {home: renderHome, browse: renderBrowse, r: renderRestaurant, deals: renderDeals, rewards: renderRewards, checkout: renderCheckout, track: renderTrack, orders: renderOrders, account: renderAccount, admin: renderAdmin};
+const PAGE_EL = {home: "page-home", browse: "page-browse", r: "page-restaurant", deals: "page-deals", rewards: "page-rewards", checkout: "page-checkout", track: "page-track", orders: "page-orders", account: "page-account", admin: "page-admin"};
+const NAV_OF = {home: "home", browse: "browse", r: "browse", deals: "deals", rewards: "rewards", orders: "orders", track: "orders", account: "account"};
+
+function parseHash(){
+  const h = location.hash.replace(/^#\/?/, "");
+  const [path, qs] = h.split("?");
+  const parts = path.split("/").filter(Boolean);
+  const name = PAGES[parts[0]] ? parts[0] : "home";
+  return {name, id: parts[1] ? decodeURIComponent(parts[1]) : null, params: new URLSearchParams(qs || "")};
+}
+let firstRoute = true;
+function route(){
+  const rt = parseHash();
+  const swap = () => {
+    closeAll();
+    current = rt;
+    $$(".page").forEach(p => p.classList.toggle("active", p.id === PAGE_EL[rt.name]));
+    try { PAGES[rt.name](rt); }
+    catch (err){ console.error(err); $("#" + PAGE_EL[rt.name]).innerHTML = emptyState("alert", "Something went wrong on this page", String(err.message || err), `<a class="btn primary" href="#/">Go home</a>`); }
+    $$("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === NAV_OF[rt.name]));
+    window.scrollTo(0, 0);
+    afterRender();
+    updateBagUI();
   };
-  if (old) restaurants = restaurants.map(r => r.id === id ? obj : r); else restaurants.push(obj);
-  event.target.reset(); $("#restaurant-edit-id").value = ""; save(); renderAdmin(); toast("Restaurant saved");
+  if (firstRoute){ firstRoute = false; swap(); return; }
+  F3D.wipe(swap);
+}
+// Re-render the current page in place (keeps scroll position)
+function refresh(){
+  const y = window.scrollY;
+  try { PAGES[current.name](current); } catch (err){ console.error(err); }
+  afterRender(); updateBagUI();
+  window.scrollTo(0, y);
+}
+function go(hash){ if (location.hash === hash) refresh(); else location.hash = hash; }
+
+function afterRender(){
+  syncSegs();
+  hydrateThumbs();
+  observeReveals();
 }
 
-function saveDish(event){
-  event.preventDefault();
-  const id = $("#dish-edit-id").value || "d" + Date.now();
-  const old = dish(id);
-  const obj = {id, restaurantId: $("#dish-restaurant").value, name: $("#dish-name").value.trim(), category: $("#dish-category").value, price: Number($("#dish-price").value), image: $("#dish-image").value.trim(), description: $("#dish-description").value.trim(), available: old ? old.available : true};
-  if (old) dishes = dishes.map(d => d.id === id ? obj : d); else dishes.push(obj);
-  event.target.reset(); $("#dish-edit-id").value = ""; save(); renderAdmin(); toast("Menu item saved");
-}
-
-function adminAction(target){
-  const id = target.dataset.editRestaurant;
-  if (id){
-    const r = restaurant(id);
-    activeAdminTab = "restaurants"; renderAdmin();
-    $("#restaurant-edit-id").value = r.id; $("#restaurant-name").value = r.name; $("#restaurant-cuisine").value = r.cuisine;
-    $("#restaurant-image").value = r.image; $("#restaurant-description").value = r.description;
-    $("#restaurant-eta").value = r.eta ?? ""; $("#restaurant-fee").value = r.deliveryFee ?? ""; $("#restaurant-min").value = r.minOrder ?? "";
-    $("#restaurant-promo").value = r.promo || "auto";
-    $("#restaurant-form").scrollIntoView({behavior: "smooth", block: "center"});
-    return;
-  }
-  const did = target.dataset.editDish;
-  if (did){
-    const d = dish(did);
-    activeAdminTab = "menu"; renderAdmin();
-    $("#dish-edit-id").value = d.id; $("#dish-restaurant").value = d.restaurantId; $("#dish-name").value = d.name;
-    $("#dish-category").value = d.category; $("#dish-price").value = d.price; $("#dish-image").value = d.image; $("#dish-description").value = d.description;
-    $("#dish-form").scrollIntoView({behavior: "smooth", block: "center"});
-    return;
-  }
-  if (target.dataset.toggleRestaurant){ const r = restaurant(target.dataset.toggleRestaurant); r.active = !r.active; save(); renderAdmin(); return; }
-  if (target.dataset.deleteRestaurant){
-    const rid = target.dataset.deleteRestaurant;
-    if (confirm("Delete this restaurant and all its dishes?")){
-      restaurants = restaurants.filter(r => r.id !== rid);
-      dishes = dishes.filter(d => d.restaurantId !== rid);
-      favorites = favorites.filter(f => f !== rid);
-      if (cart.restaurantId === rid) cart = {restaurantId: null, lines: []};
-      save(); renderAdmin(); updateCounts();
+/* Segmented controls: slide the thumb under the selected option */
+function syncSegs(){
+  $$(".seg").forEach(seg => {
+    let on = $("button.on", seg);
+    if (seg.classList.contains("mode-seg")){
+      $$("button", seg).forEach(b => { const v = b.dataset.mode === S.mode; b.classList.toggle("on", v); b.setAttribute("aria-checked", v); });
+      on = $("button.on", seg);
     }
-    return;
-  }
-  if (target.dataset.toggleDish){ const d = dish(target.dataset.toggleDish); if (d) d.available = !d.available; save(); renderAdmin(); return; }
-  if (target.dataset.deleteDish){
-    if (confirm("Delete this menu item?")){
-      const delId = target.dataset.deleteDish;
-      dishes = dishes.filter(d => d.id !== delId);
-      cart.lines = cart.lines.filter(l => l.dishId !== delId);
-      if (!cart.lines.length) cart.restaurantId = null;
-      save(); renderAdmin(); updateCounts();
-    }
-    return;
-  }
+    const th = $(".seg-thumb", seg);
+    if (on && th){ th.style.width = on.offsetWidth + "px"; th.style.transform = `translateX(${on.offsetLeft}px)`; }
+  });
 }
 
-/* ---------- 8. Events ---------- */
-document.addEventListener("click", event => {
-  if (!event.target.closest(".search-box")) hideSearchResults();
-  const b = event.target.closest("button, a[data-page], [data-restaurant], [data-item], [data-close]");
-  if (!b) return;
-  if (b.tagName === "A") event.preventDefault();
-  const ds = b.dataset;
-
-  if ("close" in ds){ closeOverlays(); return; }
-  if (ds.open){ openOverlay(ds.open); return; }
-  if (ds.page){ showPage(ds.page, ds.preset); return; }
-  if (ds.mode){ setMode(ds.mode); if (b.classList.contains("address-option")) renderAddressModal(); return; }
-  if (ds.fav){ toggleFav(ds.fav); return; }
-  if (ds.add){ addToCart(ds.add, b); return; }
-  if (ds.reorder){ reorder(ds.reorder); return; }
-  if (ds.restaurant){
-    selectedRestaurant = ds.restaurant;
-    localStorage.setItem(STORAGE_PREFIX + "selectedRestaurant", selectedRestaurant);
-    if ($("#search")) $("#search").value = "";
-    showPage("menu");
-    if (ds.item) setTimeout(() => openItem(ds.item), 350);
-    return;
-  }
-  if (ds.item){ openItem(ds.item); return; }
-  if (ds.cuisine){ applyPreset("cuisine:" + ds.cuisine); if (ds.cuisine === "All") currentPreset = "all"; showPage("restaurants"); return; }
-  if (ds.qty){ setQty(ds.qty, Number(ds.change)); return; }
-  if (ds.remove){ removeItem(ds.remove); return; }
-  if ("goCheckout" in ds){ goCheckout(); return; }
-  if (ds.summaryAction === "checkout"){ goCheckout(); return; }
-  if (ds.summaryAction === "submit"){ $("#checkout-form").requestSubmit(); return; }
-  if ("clearCart" in ds){ if (confirm("Remove everything from your cart?")){ cart = {restaurantId: null, lines: []}; appliedPromo = null; afterCartChange(); } return; }
-  if (ds.scrollTo){ document.getElementById(ds.scrollTo)?.scrollIntoView({behavior: reduceMotion ? "auto" : "smooth", block: "start"}); return; }
-  if (ds.railScroll){ const [id, dir] = ds.railScroll.split(":"); const el = document.getElementById(id); el?.scrollBy({left: Number(dir) * el.clientWidth * 0.8, behavior: "smooth"}); return; }
-  if (ds.promo){ goPromo(promoIndex + Number(ds.promo)); startPromoAutoplay(); return; }
-  if (ds.promoDot){ goPromo(Number(ds.promoDot)); startPromoAutoplay(); return; }
-  if (ds.copyCode){ applyPromo(ds.copyCode); try{ navigator.clipboard?.writeText(ds.copyCode); }catch{} return; }
-  if ("applyPromo" in ds){ applyPromo($("#promo-input")?.value); return; }
-  if ("removePromo" in ds){ appliedPromo = null; save(); rerenderCurrent(); if (currentPage === "checkout") renderCheckoutSummary(); return; }
-  if (ds.searchGo){ goSearch($("#" + ds.searchGo).value); return; }
-  if ("resetFilters" in ds){ applyPreset("all"); renderRestaurants(); return; }
-  if (ds.clearFilter){ const k = ds.clearFilter; rFilters[k] = k === "cuisine" ? "All" : k === "q" ? "" : false; renderRestaurants(); return; }
-  if (ds.tip !== undefined){ tip = Number(ds.tip); save(); $$("#tip-row button").forEach(x => x.classList.toggle("active", x === b)); renderCheckoutSummary(); return; }
-  if (ds.fillAddress){ selectAddress(ds.fillAddress); fillAddressFields(selectedAddress()); renderCheckout(); return; }
-  if (ds.selectAddress){ selectAddress(ds.selectAddress); if (!$("#address-modal").classList.contains("hidden")) closeOverlays(); if (currentPage === "account") renderAccount(); return; }
-  if (ds.delAddress){ addresses = addresses.filter(a => a.id !== ds.delAddress); if (selectedAddressId === ds.delAddress) selectedAddressId = addresses[0]?.id || null; save(); updateAddressLabel(); renderAccount(); return; }
-  if (ds.addrLabel){ $("#addr-label").value = ds.addrLabel; $$("[data-addr-label]").forEach(x => x.classList.toggle("active", x === b)); return; }
-  if ("togglePro" in ds){ profile.pro = !profile.pro; save(); renderAccount(); toast(profile.pro ? "👑 Welcome to Akelny Pro — free delivery unlocked" : "Akelny Pro cancelled"); if (profile.pro) Akelny3D.burst(90); return; }
-  if ("resetDemo" in ds){ if (confirm("Reset all demo data (orders, cart, favorites, addresses, admin edits)?")){ Object.keys(localStorage).filter(k => k.startsWith(STORAGE_PREFIX)).forEach(k => localStorage.removeItem(k)); location.reload(); } return; }
-  if (ds.track){ trackingOrderId = Number(ds.track); showPage("success"); return; }
-  if (ds.rate){ const [oid, n] = ds.rate.split(":"); const o = orders.find(x => String(x.id) === oid); if (o){ o.rating = Number(n); save(); renderOrders(); toast("Thanks for rating your order! ⭐"); } return; }
-  if (ds.ordersTab){ ordersTab = ds.ordersTab; renderOrders(); return; }
-  if (ds.itemQty){ itemState.qty = Math.max(1, Math.min(20, itemState.qty + Number(ds.itemQty))); updateItemButton(); return; }
-  if ("itemAdd" in ds){
-    const img = $("#item-modal .item-hero img");
-    const st = {...itemState, note: $("#item-note").value};
-    if (addLine(st.dishId, st, img)) closeOverlays();
-    return;
-  }
-  if (ds.adminTab){ activeAdminTab = ds.adminTab; renderAdmin(); return; }
-  adminAction(b);
-});
-
-document.addEventListener("change", event => {
-  const t = event.target;
-  if (t.matches("[data-order-status]")){
-    const o = orders.find(x => String(x.id) === t.dataset.orderStatus);
-    if (o){ o.status = t.value; o.manual = true; save(); renderAdmin(); toast("Order status updated"); }
-  }
-  if (t.name === "rsort"){ rFilters.sort = t.value; renderRestaurants(); }
-  if (t.dataset.rfilter){ rFilters[t.dataset.rfilter] = t.checked; renderRestaurants(); }
-  if (t.name === "item-size" && itemState){ itemState.size = t.value; updateItemButton(); }
-  if (t.dataset.itemAddon && itemState){
-    const id = t.dataset.itemAddon;
-    itemState.addons = t.checked ? [...itemState.addons, id] : itemState.addons.filter(a => a !== id);
-    updateItemButton();
-  }
-  if (t.name === "when") $("#schedule-time").classList.toggle("hidden", t.value !== "schedule");
-});
-
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape") closeOverlays();
-  if (e.key === "Enter" && e.target.id === "promo-input"){ e.preventDefault(); applyPromo(e.target.value); }
-});
-document.addEventListener("input", e => {
-  if (e.target.matches("#checkout-form .invalid") && e.target.value.trim()) e.target.classList.remove("invalid");
-});
-
-$("#search").addEventListener("input", renderMenu);
-$("#sort").addEventListener("change", renderMenu);
-$("#restaurant-search").addEventListener("input", e => { rFilters.q = e.target.value; renderRestaurants(); });
-$("#checkout-form").addEventListener("submit", placeOrder);
-$("#restaurant-form").addEventListener("submit", saveRestaurant);
-$("#dish-form").addEventListener("submit", saveDish);
-$("#profile-form").addEventListener("submit", e => {
-  e.preventDefault();
-  profile.name = $("#profile-name").value.trim(); profile.phone = $("#profile-phone").value.trim();
-  save(); toast("Profile saved");
-});
-$("#address-form").addEventListener("submit", e => {
-  e.preventDefault();
-  const a = {id: "a" + Date.now(), label: $("#addr-label").value, building: $("#addr-building").value.trim(), apt: $("#addr-apt").value.trim(), street: $("#addr-street").value.trim(), city: $("#addr-city").value.trim()};
-  addresses.push(a); e.target.reset(); $("#addr-label").value = "Home";
-  $$("[data-addr-label]").forEach(x => x.classList.toggle("active", x.dataset.addrLabel === "Home"));
-  closeOverlays();
-  selectAddress(a.id);
-  if (currentPage === "account") renderAccount();
-});
-bindSearch($("#global-search"), $("#global-results"));
-bindSearch($("#hero-search"), $("#hero-results"));
-$("#promo-carousel").addEventListener("pointerenter", () => { promoHover = true; });
-$("#promo-carousel").addEventListener("pointerleave", () => { promoHover = false; });
-
-/* ---------- 9. Motion & interaction ---------- */
-function bumpCart(){
-  const pill = $(".cart-pill"); if (!pill) return;
-  pill.classList.remove("bump"); void pill.offsetWidth; pill.classList.add("bump");
+/* Reveal-on-scroll */
+let revealIO = null;
+function observeReveals(){
+  const els = $$(".rv:not(.in)");
+  if (REDUCED || !("IntersectionObserver" in window)){ els.forEach(e => e.classList.add("in")); return; }
+  if (!revealIO) revealIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ e.target.classList.add("in"); revealIO.unobserve(e.target); } }), {rootMargin: "0px 0px -6% 0px"});
+  els.forEach((e, i) => { e.style.setProperty("--rv-delay", (i % 6) * 45 + "ms"); revealIO.observe(e); });
 }
 
-// Clone the dish photo and arc it into the cart button.
-function flyToCart(img){
-  const target = $(".cart-pill");
-  if (!img || !target || reduceMotion || !img.animate){ bumpCart(); return; }
-  const a = img.getBoundingClientRect(), b = target.getBoundingClientRect();
-  if (!a.width){ bumpCart(); return; }
-  const clone = img.cloneNode();
-  clone.className = "fly-clone"; clone.removeAttribute("loading"); clone.style.animation = "none";
-  Object.assign(clone.style, {left: a.left + "px", top: a.top + "px", width: a.width + "px", height: a.height + "px"});
-  document.body.appendChild(clone);
-  const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-  const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-  clone.animate([
-    {transform: "translate(0,0) scale(1) rotate(0deg)", opacity: 1},
-    {transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 90}px) scale(.45) rotate(-14deg)`, opacity: 1, offset: 0.55},
-    {transform: `translate(${dx}px, ${dy}px) scale(.05) rotate(25deg)`, opacity: 0.4}
-  ], {duration: 850, easing: "cubic-bezier(.5,0,.3,1)"}).onfinish = () => { clone.remove(); bumpCart(); };
-}
-
-function animateCount(el, to){
-  if (reduceMotion){ el.textContent = to; return; }
-  const start = performance.now(), dur = 1300;
-  const step = now => {
-    const p = Math.min(1, (now - start) / dur), eased = 1 - Math.pow(1 - p, 3);
-    el.textContent = Math.round(to * eased);
-    if (p < 1) requestAnimationFrame(step);
-  };
+function countUp(el){
+  if (!el) return;
+  const to = Number(el.dataset.count) || 0;
+  if (REDUCED){ el.textContent = to; return; }
+  const t0 = performance.now();
+  const step = now => { const p = Math.min(1, (now - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
 
-function animateHeroCounts(){
-  const list = activeRestaurants();
-  const values = {
-    restaurants: list.length,
-    dishes: dishes.filter(d => d.available).length,
-    offers: list.filter(r => meta(r).promo).length
-  };
-  $$("[data-count]").forEach(el => animateCount(el, values[el.dataset.count] ?? 0));
+/* Images: 3D renders when available, otherwise photo, otherwise a coloured tile */
+function hydrateThumbs(){ F3D.hydrate(); }
+document.addEventListener("error", e => {
+  const img = e.target;
+  if (img.tagName !== "IMG" || !img.classList.contains("thumb")) return;
+  img.classList.add("broken");
+}, true);
+
+/* Fly the item image into the bag button */
+function flyToBag(img){
+  const target = $(".bag-btn");
+  if (!img || REDUCED || !img.animate || img.src === BLANK){ bumpBag(); return; }
+  const a = img.getBoundingClientRect(), b = target.getBoundingClientRect();
+  if (!a.width){ bumpBag(); return; }
+  const c = img.cloneNode();
+  c.className = "fly";
+  Object.assign(c.style, {left: a.left + "px", top: a.top + "px", width: a.width + "px", height: a.height + "px"});
+  document.body.appendChild(c);
+  const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  c.animate([
+    {transform: "translate(0,0) scale(1)", opacity: 1},
+    {transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 70}px) scale(.55) rotate(-10deg)`, opacity: 1, offset: 0.5},
+    {transform: `translate(${dx}px, ${dy}px) scale(.12) rotate(14deg)`, opacity: 0.2}
+  ], {duration: 700, easing: "cubic-bezier(.55,0,.25,1)"}).onfinish = () => { c.remove(); bumpBag(); };
 }
 
-function initMotion(){
-  const progress = $("#scroll-progress"), header = $(".site-header");
-  const onScroll = () => {
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    if (progress) progress.style.transform = `scaleX(${max > 0 ? window.scrollY / max : 0})`;
-    header.classList.toggle("scrolled", window.scrollY > 10);
-  };
-  window.addEventListener("scroll", onScroll, {passive: true}); onScroll();
-
-  const reveals = $$(".reveal");
-  if ("IntersectionObserver" in window && !reduceMotion){
-    const io = new IntersectionObserver(entries => entries.forEach(e => {
-      if (e.isIntersecting){ e.target.classList.add("revealed"); io.unobserve(e.target); }
-    }), {threshold: 0.15});
-    reveals.forEach(el => io.observe(el));
-  } else reveals.forEach(el => el.classList.add("revealed"));
-
-  if (!finePointer || reduceMotion) return;
-
-  // 3D tilt for any .tilt card (delegated, so newly rendered cards work too)
-  let tilted = null;
-  const resetTilt = el => { el.classList.remove("tilting"); el.style.setProperty("--rx", "0deg"); el.style.setProperty("--ry", "0deg"); };
-  document.addEventListener("pointermove", e => {
-    const card = e.target.closest ? e.target.closest(".tilt") : null;
-    if (tilted && tilted !== card) resetTilt(tilted);
-    tilted = card;
-    if (!card) return;
-    const r = card.getBoundingClientRect();
-    const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
-    card.classList.add("tilting");
-    card.style.setProperty("--ry", ((px - 0.5) * 10).toFixed(2) + "deg");
-    card.style.setProperty("--rx", ((0.5 - py) * 8).toFixed(2) + "deg");
-    card.style.setProperty("--mx", (px * 100).toFixed(1) + "%");
-    card.style.setProperty("--my", (py * 100).toFixed(1) + "%");
-  }, {passive: true});
-  document.addEventListener("pointerleave", () => { if (tilted){ resetTilt(tilted); tilted = null; } });
-
-  // Soft glow that follows the cursor
-  const glow = $(".cursor-glow");
-  let gx = innerWidth / 2, gy = innerHeight / 2, tx = gx, ty = gy;
-  window.addEventListener("pointermove", e => { tx = e.clientX; ty = e.clientY; glow.classList.add("on"); }, {passive: true});
-  document.addEventListener("pointerleave", () => glow.classList.remove("on"));
-  (function followGlow(){
-    gx += (tx - gx) * 0.12; gy += (ty - gy) * 0.12;
-    glow.style.transform = `translate(${gx}px, ${gy}px)`;
-    requestAnimationFrame(followGlow);
-  })();
+/* Search popover (header + home) */
+function renderSearch(box){
+  const input = $("input", box), pop = $(".search-pop", box);
+  const q = input.value.trim().toLowerCase();
+  if (!q){ pop.classList.add("hidden"); return; }
+  const live = liveRestaurants(), ids = new Set(live.map(r => r.id));
+  const rs = live.filter(r => (r.name + " " + r.cuisine).toLowerCase().includes(q)).slice(0, 4);
+  const ds = S.dishes.filter(d => d.available && ids.has(d.restaurantId) && (d.name + " " + d.description).toLowerCase().includes(q)).slice(0, 6);
+  const cs = CUISINES.filter(c => c.name.toLowerCase().includes(q)).slice(0, 3);
+  pop.innerHTML = (cs.length ? `<div class="sp-cuis">${cs.map(c => `<a href="#/browse?cuisine=${encodeURIComponent(c.name)}" class="chip">${c.name}</a>`).join("")}</div>` : "")
+    + (rs.length ? `<h5>Restaurants</h5>${rs.map(r => `<a class="sp-item" href="#/r/${r.id}"><span class="mini-tile" style="--tile:${restaurantColor(r)}">${thumb(restaurantModel(r), r.image)}</span><span><b>${esc(r.name)}</b><small>${esc(r.cuisine)} · ${meta(r).etaLabel}</small></span></a>`).join("")}` : "")
+    + (ds.length ? `<h5>Dishes</h5>${ds.map(d => `<a class="sp-item" href="#/r/${d.restaurantId}?item=${d.id}"><span class="mini-tile" style="--tile:${restaurantColor(restaurant(d.restaurantId))}">${thumb(dishInfo(d).model, d.image)}</span><span><b>${esc(d.name)}</b><small>${esc(restaurant(d.restaurantId)?.name)} · ${money(d.price)}</small></span></a>`).join("")}` : "")
+    + (!rs.length && !ds.length && !cs.length ? `<p class="sp-none">No results for “${esc(input.value)}”</p>` : `<a class="sp-all" href="#/browse?q=${encodeURIComponent(input.value.trim())}">See all results ${icon("arrow")}</a>`);
+  pop.classList.remove("hidden");
+  hydrateThumbs();
 }
-/* ---------- 10. Three.js / WebGL ---------- */
-const Akelny3D = (() => {
-  const api = {burst(){}, setHeroActive(){}};
-  const heroVisual = document.getElementById("hero-visual");
-  if (!window.THREE){
-    heroVisual?.classList.add("no-webgl");
-    console.info("three.js not loaded — showing CSS fallback.");
-    return api;
+
+/* ---------- 10. Events ---------- */
+document.addEventListener("click", async e => {
+  if (!e.target.closest("[data-search]")) $$(".search-pop").forEach(p => p.classList.add("hidden"));
+  if (e.target.closest(".search-pop a")) $$(".search-pop").forEach(p => p.classList.add("hidden"));
+  ripple(e);
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const a = el.dataset.action, id = el.dataset.id;
+  if (el.tagName === "A" || el.closest("a")) { if (a !== "close") e.preventDefault(); }
+  if (el.matches("input")) return; // checkbox actions handled in "change"
+
+  switch (a){
+    case "close": closeAll(); break;
+    case "confirm-yes": settleConfirm(true); break;
+    case "confirm-no": settleConfirm(false); break;
+    case "open-bag": renderBagDrawer(); openOverlay("bag-drawer"); break;
+    case "open-address": openAddress(); break;
+    case "mode": setMode(el.dataset.mode); if (!$("#address-sheet").classList.contains("hidden")) openAddress(); break;
+    case "fav": {
+      const on = !S.favs.includes(id);
+      S.favs = on ? [...S.favs, id] : S.favs.filter(x => x !== id); save();
+      $$(`.fav[data-id="${CSS.escape(id)}"]`).forEach(b => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); });
+      toast(on ? "Saved to your restaurants" : "Removed from saved");
+      if (current.name === "browse" && BROWSE.favs) renderBrowseGrid();
+      if (current.name === "account") refresh();
+      break;
+    }
+    case "open-item": openItem(id); break;
+    case "quick-add": quickAdd(id, el); break;
+    case "dish-dec": dishDec(id); break;
+    case "line-inc": changeLine(el.dataset.key, 1); break;
+    case "line-dec": changeLine(el.dataset.key, -1); break;
+    case "clear-bag": if (await confirmBox({title: "Clear your bag?", ok: "Clear", danger: true})){ S.bag = {rid: null, lines: []}; save(); updateBagUI(); } break;
+    case "need-min": toast(`Add ${money(totals().short)} more to reach the minimum order.`); break;
+    case "item-qty": itemState.qty = clamp(itemState.qty + Number(el.dataset.d), 1, 20); updateItemFoot(); break;
+    case "item-add": {
+      const d = dish(itemState.id);
+      const img = $("#item-sheet .item-stage canvas") ? null : $("#item-sheet img.thumb");
+      if (await addLine(d, itemState.sel, itemState.qty, $("#item-note").value, img)) closeOverlay("item-sheet");
+      break;
+    }
+    case "build-opt": {
+      const g = BUILDER_GROUPS.find(x => x.id === el.dataset.g), o = el.dataset.o;
+      if (g.type === "one") HB.sel[g.id] = [o];
+      else HB.sel[g.id] = HB.sel[g.id].includes(o) ? HB.sel[g.id].filter(x => x !== o) : [...HB.sel[g.id], o];
+      renderBuilderControls();
+      F3D.updateBuilder(HB.sel);
+      break;
+    }
+    case "build-qty": HB.qty = clamp(HB.qty + Number(el.dataset.d), 1, 10); renderBuilderControls(); break;
+    case "build-add": addLine(dish("build"), HB.sel, HB.qty, "", $("#builder .stage-fallback")); break;
+    case "rail": { const r = document.getElementById(el.dataset.target); r?.scrollBy({left: Number(el.dataset.dir) * r.clientWidth * 0.85, behavior: "smooth"}); break; }
+    case "browse-cuisine": BROWSE.cuisine = el.dataset.c; $$(".cats.small .cat").forEach(c => c.classList.toggle("on", c.dataset.c === BROWSE.cuisine)); browseToHash(); renderBrowseGrid(); break;
+    case "browse-filter": { const k = el.dataset.k; BROWSE[k] = !BROWSE[k]; el.classList.toggle("on", BROWSE[k]); el.setAttribute("aria-pressed", BROWSE[k]); browseToHash(); renderBrowseGrid(); break; }
+    case "browse-reset": go("#/browse"); break;
+    case "scroll-sec": { const s = document.getElementById(el.dataset.sec); if (s) window.scrollTo({top: s.getBoundingClientRect().top + window.scrollY - menuOffset(), behavior: REDUCED ? "auto" : "smooth"}); break; }
+    case "apply-code": applyCode(el.dataset.code); break;
+    case "apply-code-input": applyCode($("#promo-input")?.value); break;
+    case "remove-code": S.promo = null; save(); renderCoSide(); break;
+    case "redeem": S.reward = id; save(); toast("Reward added to your next checkout"); refresh(); break;
+    case "unredeem": S.reward = null; save(); refresh(); break;
+    case "tip": S.tip = Number(el.dataset.v); save(); $$(".tips .chip").forEach(c => c.classList.toggle("on", c === el)); renderCoSide(); break;
+    case "use-address": S.addrId = id; save(); updateAddressLabel(); fillCoAddress(); $$(".addr-chips .chip").forEach(c => c.classList.toggle("on", c === el)); break;
+    case "select-address": S.addrId = id; if (S.mode === "Pickup") S.mode = "Delivery"; save(); updateAddressLabel(); closeAll(); toast("Delivery address updated"); refresh(); break;
+    case "delete-address": S.addresses = S.addresses.filter(x => x.id !== id); if (S.addrId === id) S.addrId = S.addresses[0]?.id || null; save(); updateAddressLabel(); refresh(); break;
+    case "addr-label": addrLabel = el.dataset.label; $$("#address-form .seg button").forEach(b => b.classList.toggle("on", b === el)); syncSegs(); break;
+    case "orders-tab": ordersTab = el.dataset.tab; renderOrders(); afterRender(); break;
+    case "admin-tab": adminTab = el.dataset.tab; renderAdmin(); afterRender(); break;
+    case "reorder": reorder(id); break;
+    case "rate": { const o = S.orders.find(x => String(x.id) === id); if (o){ o.rating = Number(el.dataset.n); save(); toast("Thanks for rating!"); current.name === "track" ? updateTrack(o.id) : refresh(); } break; }
+    case "report": { const o = S.orders.find(x => String(x.id) === id); if (o){ o.issue = el.dataset.issue; save(); updateTrack(o.id); toast("Reported. The restaurant will look into it (demo)."); } break; }
+    case "demo": toast(el.dataset.msg); break;
+    case "reset": if (await confirmBox({title: "Reset demo data?", text: "Orders, bag, addresses, points and admin changes will be cleared.", ok: "Reset", danger: true})){ localStorage.removeItem(STORE_KEY); location.hash = "#/"; location.reload(); } break;
+    case "a-edit-r": adminEditRestaurant(id); break;
+    case "a-toggle-r": { const r = restaurant(id); r.active = !r.active; save(); refresh(); break; }
+    case "a-del-r": if (await confirmBox({title: "Delete restaurant?", text: "Its menu items will be deleted too.", ok: "Delete", danger: true})){ S.restaurants = S.restaurants.filter(r => r.id !== id); S.dishes = S.dishes.filter(d => d.restaurantId !== id); S.favs = S.favs.filter(f => f !== id); if (S.bag.rid === id) S.bag = {rid: null, lines: []}; save(); refresh(); } break;
+    case "a-edit-d": adminEditDish(id); break;
+    case "a-toggle-d": { const d = dish(id); d.available = !d.available; save(); refresh(); break; }
+    case "a-del-d": if (await confirmBox({title: "Delete menu item?", ok: "Delete", danger: true})){ S.dishes = S.dishes.filter(d => d.id !== id); S.bag.lines = S.bag.lines.filter(l => l.dishId !== id); if (!S.bag.lines.length) S.bag.rid = null; save(); refresh(); } break;
   }
-  const T = window.THREE;
-  // Brand palette: deep green, gold, cream
-  const PALETTE = [0x0e4b3a, 0x1f6b54, 0xd7b96e, 0xb39b5e, 0x9cc3a9, 0xe8c77c];
-  const HERO_SPARKS = [0xd7b96e, 0xf1e4bc, 0xffffff, 0x9cc3a9, 0xe8c77c];
-  const rand = (a, b) => a + Math.random() * (b - a);
-  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
-  const mat = (color, roughness = 0.6, extra = {}) => new T.MeshStandardMaterial({color, roughness, metalness: 0.05, ...extra});
+});
 
-  let hero = null, bg = null;
-  try { hero = initHero(); } catch (err){ console.info("Hero WebGL unavailable:", err); heroVisual?.classList.add("no-webgl"); }
-  try { bg = initBackground(); } catch (err){ console.info("Background WebGL unavailable:", err); }
+// keyboard access for clickable cards
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape"){ closeAll(); $$(".search-pop").forEach(p => p.classList.add("hidden")); }
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-action='open-item']")){ e.preventDefault(); openItem(e.target.dataset.id); }
+  if (e.key === "Enter" && e.target.id === "promo-input"){ e.preventDefault(); applyCode(e.target.value); }
+  if (e.key === "Enter" && e.target.closest("[data-search]")){
+    e.preventDefault();
+    const v = e.target.value.trim();
+    $$(".search-pop").forEach(p => p.classList.add("hidden"));
+    e.target.blur();
+    go("#/browse" + (v ? "?q=" + encodeURIComponent(v) : ""));
+  }
+});
 
-  return {
-    burst: n => bg && bg.burst(n),
-    setHeroActive: on => hero && hero.setActive(on)
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.closest("[data-search]") && t.matches("input")) renderSearch(t.closest("[data-search]"));
+  if (t.id === "browse-q"){ BROWSE.q = t.value; browseToHash(); renderBrowseGrid(); }
+  if (t.id === "menu-q") renderMenuSections();
+  if (t.closest(".co-form") && t.classList.contains("bad") && t.value.trim()) { t.classList.remove("bad"); t.closest(".fld")?.classList.remove("bad"); }
+});
+
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "browse-sort"){ BROWSE.sort = t.value; browseToHash(); renderBrowseGrid(); }
+  if (t.id === "veg-only"){ menuVegOnly = t.checked; renderMenuSections(); }
+  if (t.name === "when") $("#co-slot-wrap")?.classList.toggle("hidden", t.value !== "later");
+  if (t.id === "co-reward"){ S.reward = t.value || null; save(); renderCoSide(); }
+  if (t.dataset.action === "toggle-pro"){ S.profile.pro = t.checked; save(); toast(t.checked ? "Pro is on: free delivery everywhere" : "Pro membership turned off"); refresh(); }
+  if (t.matches("[data-order-status]")){ const o = S.orders.find(x => String(x.id) === t.dataset.orderStatus); if (o){ o.status = t.value; o.manual = true; save(); toast("Order status updated"); renderAdmin(); afterRender(); } }
+  if (t.dataset.g && itemState){
+    const d = dish(itemState.id), g = groupsFor(d).find(x => x.id === t.dataset.g);
+    if (g.type === "one") itemState.sel[g.id] = [t.value];
+    else {
+      let cur = itemState.sel[g.id] || [];
+      cur = t.checked ? [...cur, t.value] : cur.filter(x => x !== t.value);
+      if (g.max && cur.length > g.max){ t.checked = false; cur = cur.filter(x => x !== t.value); toast(`You can pick up to ${g.max}`); }
+      itemState.sel[g.id] = cur;
+    }
+    const visibleCount = groupsFor(d).filter(x => groupVisible(x, itemState.sel)).length;
+    if (visibleCount !== $$("#item-groups fieldset").length) renderItemGroups(); else updateItemFoot();
+    if (d.builder) F3D.updateItem(d, itemState.sel);
+  }
+});
+
+document.addEventListener("submit", e => {
+  const f = e.target;
+  e.preventDefault();
+  if (f.id === "co-form") placeOrder();
+  if (f.id === "profile-form"){ S.profile.name = $("#pf-name").value.trim(); S.profile.phone = $("#pf-phone").value.trim(); save(); toast("Profile saved"); }
+  if (f.id === "address-form"){
+    const vals = ["building", "apt", "street", "city"].map(k => $("#na-" + k).value.trim());
+    if (vals.some(v => !v)){ toast("Please fill in every address field."); return; }
+    const a = {id: uid("a"), label: addrLabel, building: vals[0], apt: vals[1], street: vals[2], city: vals[3]};
+    S.addresses.push(a); S.addrId = a.id; S.mode = "Delivery"; save();
+    updateAddressLabel(); closeAll(); toast(`Delivering to ${a.label}`); refresh();
+  }
+  if (f.id === "restaurant-form") adminSaveRestaurant();
+  if (f.id === "dish-form") adminSaveDish();
+});
+
+function menuOffset(){ return ($("#topbar")?.offsetHeight || 70) + ($("#menu-bar")?.offsetHeight || 56) + 8; }
+
+function ripple(e){
+  const b = e.target.closest(".btn, .chip, .add-btn, .stepper button, .fchip, .seg button");
+  if (!b || REDUCED) return;
+  const r = b.getBoundingClientRect(), s = document.createElement("span");
+  const size = Math.max(r.width, r.height) * 1.6;
+  s.className = "ripple";
+  Object.assign(s.style, {width: size + "px", height: size + "px", left: (e.clientX - r.left - size / 2) + "px", top: (e.clientY - r.top - size / 2) + "px"});
+  b.appendChild(s);
+  setTimeout(() => s.remove(), 600);
+}
+
+function applyCode(code){
+  code = String(code || "").trim().toUpperCase();
+  if (!PROMO_CODES[code]){ toast("That code isn't valid."); $("#promo-input")?.classList.add("bad"); return; }
+  S.promo = code; save();
+  toast(`${code} applied: ${PROMO_CODES[code].label}`);
+  if (current.name === "checkout") renderCoSide();
+  if (current.name === "deals") refresh();
+}
+
+function fillCoAddress(){
+  const a = selectedAddress(); if (!a || !$("#co-street")) return;
+  $("#co-building").value = a.building; $("#co-apt").value = a.apt; $("#co-street").value = a.street; $("#co-city").value = a.city;
+  $$(".co-form .bad").forEach(x => x.classList.remove("bad"));
+}
+
+function placeOrder(){
+  const t = totals();
+  if (!t.rows.length) return;
+  if (t.short){ toast(`Add ${money(t.short)} more to reach the minimum order.`); return; }
+  const pickup = S.mode === "Pickup";
+  const need = ["co-name", "co-phone", ...(pickup ? [] : ["co-building", "co-apt", "co-street", "co-city"])];
+  let bad = null;
+  need.forEach(id => {
+    const el = $("#" + id), v = el.value.trim();
+    const wrong = !v || (id === "co-phone" && !/^[0-9+() -]{8,18}$/.test(v));
+    el.classList.toggle("bad", wrong); el.closest(".fld")?.classList.toggle("bad", wrong);
+    if (wrong && !bad) bad = el;
+  });
+  if (bad){
+    $("#co-error").textContent = bad.id === "co-phone" && bad.value.trim() ? "Check your phone number (8–18 digits)." : "Fill in the highlighted fields.";
+    bad.focus({preventScroll: true});
+    bad.scrollIntoView({behavior: REDUCED ? "auto" : "smooth", block: "center"});
+    return;
+  }
+  $("#co-error").textContent = "";
+  const v = id => ($("#" + id)?.value || "").trim();
+  const when = $("input[name='when']:checked")?.value;
+  const now = Date.now();
+  const order = {
+    id: now, createdAt: now, rid: t.r.id, rname: t.r.name,
+    name: v("co-name"), phone: v("co-phone"),
+    buildingNumber: pickup ? "" : v("co-building"), aptNumber: pickup ? "" : v("co-apt"),
+    address: pickup ? "" : v("co-street"), city: pickup ? "" : v("co-city"),
+    notes: v("co-notes"), method: S.mode,
+    schedule: when === "later" ? v("co-slot") : "ASAP",
+    payment: $("input[name='pay']:checked")?.value || "Cash",
+    contactless: !!$("#co-contactless")?.checked, cutlery: !!$("#co-cutlery")?.checked,
+    items: t.rows.map(x => ({id: x.dish.id, name: x.dish.name, restaurant: t.r.name, price: x.unit, qty: x.line.qty, options: selLabel(x.dish, x.line.sel, x.line.note), sel: x.line.sel, note: x.line.note})),
+    subtotal: t.sub, discount: t.offer + t.promo + t.reward, promoCode: t.promo || (S.promo === "FREEDEL" && t.feeNote === "FREEDEL") ? S.promo : null,
+    reward: t.rewardObj && !t.rewardNote ? t.rewardObj.id : null,
+    deliveryFee: t.fee, serviceFee: t.service, tip: t.tip, tax: t.tax, total: t.total,
+    eta: t.m.eta, date: new Date(now).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}),
+    status: "Received", manual: false, rating: 0, issue: null, pointsEarned: t.earn
   };
-
-  /* ---------- Procedural 3D food models ---------- */
-  function makeBurger(){
-    const group = new T.Group(), layers = [];
-    const add = (obj, y, order) => { obj.position.y = y; obj.userData.baseY = y; obj.userData.order = order; group.add(obj); layers.push(obj); return obj; };
-
-    // Bottom bun
-    add(new T.Mesh(new T.CylinderGeometry(1.5, 1.38, 0.5, 48), mat(0xe0913f, 0.65)), -1.05, 0);
-
-    // Patty with a slightly irregular, grilled surface
-    const pattyGeo = new T.CylinderGeometry(1.62, 1.62, 0.44, 48, 3);
-    const pp = pattyGeo.attributes.position;
-    for (let i = 0; i < pp.count; i++){
-      const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i);
-      const n = 1 + 0.035 * Math.sin(x * 7 + z * 5) * Math.cos(z * 6 - x * 3);
-      pp.setXYZ(i, x * n, y + 0.02 * Math.sin(x * 9) * Math.cos(z * 8), z * n);
-    }
-    pattyGeo.computeVertexNormals();
-    add(new T.Mesh(pattyGeo, mat(0x6b3418, 0.95)), -0.56, 1);
-
-    // Cheese slice with drooping corners
-    const cheeseGeo = new T.BoxGeometry(3.3, 0.07, 3.3, 20, 1, 20);
-    const cp = cheeseGeo.attributes.position;
-    for (let i = 0; i < cp.count; i++){
-      const x = cp.getX(i), z = cp.getZ(i), r = Math.hypot(x, z);
-      if (r > 1.55) cp.setY(i, cp.getY(i) - (r - 1.55) * 0.6);
-    }
-    cheeseGeo.computeVertexNormals();
-    const cheese = new T.Mesh(cheeseGeo, mat(0xffc21a, 0.4));
-    cheese.rotation.y = Math.PI / 4 + 0.1;
-    add(cheese, -0.3, 2);
-
-    // Wavy lettuce
-    const lettuceGeo = new T.CircleGeometry(1.85, 128);
-    const lp = lettuceGeo.attributes.position;
-    for (let i = 0; i < lp.count; i++){
-      const x = lp.getX(i), y = lp.getY(i), r = Math.hypot(x, y), a = Math.atan2(y, x), k = r / 1.85;
-      const grow = 1 + 0.05 * Math.sin(a * 9);
-      lp.setXYZ(i, x * grow, y * grow, (Math.sin(a * 14) * 0.09 + Math.sin(a * 5) * 0.04) * k);
-    }
-    lettuceGeo.computeVertexNormals();
-    const lettuce = new T.Mesh(lettuceGeo, mat(0x56d364, 0.55, {side: T.DoubleSide}));
-    lettuce.rotation.x = -Math.PI / 2;
-    add(lettuce, -0.2, 3);
-
-    // Tomato slices
-    const tomatoGeo = new T.CylinderGeometry(0.66, 0.66, 0.14, 36);
-    const tomatoMat = mat(0xff3b30, 0.35);
-    const tomatoes = new T.Group();
-    [[-0.55, 0.25], [0.6, -0.3]].forEach(([x, z]) => { const t = new T.Mesh(tomatoGeo, tomatoMat); t.position.set(x, 0, z); tomatoes.add(t); });
-    add(tomatoes, -0.08, 4);
-
-    // Top bun (dome + base) with sesame seeds
-    const top = new T.Group();
-    const bunMat = mat(0xf0a046, 0.55);
-    const dome = new T.Mesh(new T.SphereGeometry(1.58, 48, 32, 0, Math.PI * 2, 0, Math.PI / 2), bunMat);
-    dome.scale.y = 0.72;
-    const base = new T.Mesh(new T.CylinderGeometry(1.58, 1.55, 0.22, 48), bunMat);
-    base.position.y = -0.11;
-    top.add(dome, base);
-    const seedGeo = new T.SphereGeometry(1, 8, 6), seedMat = mat(0xfff4dc, 0.5);
-    for (let i = 0; i < 36; i++){
-      const polar = rand(0.15, 1.25), az = rand(0, Math.PI * 2);
-      const seed = new T.Mesh(seedGeo, seedMat);
-      seed.position.set(Math.sin(polar) * Math.cos(az) * 1.6, Math.cos(polar) * 1.6 * 0.72, Math.sin(polar) * Math.sin(az) * 1.6);
-      seed.scale.set(0.07, 0.04, 0.02);
-      seed.lookAt(seed.position.clone().multiplyScalar(2));
-      seed.rotateZ(rand(0, Math.PI));
-      top.add(seed);
-    }
-    add(top, 0.12, 5);
-
-    return {group, layers};
+  S.orders.unshift(order);
+  const day = new Date(now).toLocaleDateString();
+  if (order.reward){ const rw = REWARDS.find(x => x.id === order.reward); S.points -= rw.pts; S.pointsLog.unshift({text: `Used: ${rw.title}`, pts: -rw.pts, date: day}); }
+  S.points += t.earn; S.lifetime += t.earn;
+  S.pointsLog.unshift({text: `Order at ${t.r.name}`, pts: t.earn, date: day});
+  S.profile.name = order.name; S.profile.phone = order.phone;
+  if (!pickup && $("#co-save")?.checked && !S.addresses.some(a => a.street === order.address && a.building === order.buildingNumber)){
+    const a = {id: uid("a"), label: S.addresses.length ? "Other" : "Home", building: order.buildingNumber, apt: order.aptNumber, street: order.address, city: order.city};
+    S.addresses.push(a); S.addrId = a.id;
   }
+  S.bag = {rid: null, lines: []}; S.promo = null; S.reward = null;
+  save();
+  updateAddressLabel();
+  toast(`Order placed. +${t.earn} points`);
+  go("#/track/" + order.id);
+}
 
-  function makeDonut(){
-    const g = new T.Group();
-    g.add(new T.Mesh(new T.TorusGeometry(0.5, 0.24, 24, 56), mat(0xd99a55, 0.7)));
-    const icing = new T.Mesh(new T.TorusGeometry(0.5, 0.25, 24, 56), mat(0xff5fa2, 0.3));
-    icing.scale.set(1, 1, 0.65); icing.position.z = 0.07;
-    g.add(icing);
-    const sprinkleGeo = new T.CylinderGeometry(0.018, 0.018, 0.11, 6);
-    for (let i = 0; i < 24; i++){
-      const a = rand(0, Math.PI * 2), off = rand(-0.14, 0.14), rr = 0.5 + off;
-      const s = new T.Mesh(sprinkleGeo, mat(pick(PALETTE), 0.4));
-      s.position.set(Math.cos(a) * rr, Math.sin(a) * rr, 0.07 + 0.65 * Math.sqrt(Math.max(0, 0.0625 - off * off)) + 0.01);
-      s.rotation.z = rand(0, Math.PI);
-      g.add(s);
-    }
-    return g;
+async function reorder(id){
+  const o = S.orders.find(x => String(x.id) === String(id)); if (!o) return;
+  const items = o.items.map(i => ({i, d: dish(i.id)})).filter(x => x.d && x.d.available);
+  if (!items.length){ toast("Those items aren't available any more."); return; }
+  const rid = items[0].d.restaurantId;
+  if (S.bag.lines.length && S.bag.rid !== rid){
+    if (!(await confirmBox({title: "Replace your bag?", text: "Your bag has items from another restaurant.", ok: "Replace"}))) return;
+    S.bag.lines = [];
   }
+  S.bag.rid = rid;
+  items.forEach(({i, d}) => {
+    const sel = i.sel || defaultSel(d), key = lineKey(d.id, sel, i.note || "");
+    const ex = S.bag.lines.find(l => l.key === key);
+    if (ex) ex.qty += i.qty; else S.bag.lines.push({key, dishId: d.id, qty: i.qty, sel, note: i.note || ""});
+  });
+  save(); updateBagUI(); bumpBag();
+  renderBagDrawer(); openOverlay("bag-drawer");
+}
 
-  function makeFries(){
-    const g = new T.Group();
-    const box = new T.Mesh(new T.CylinderGeometry(0.46, 0.32, 0.7, 4, 1), mat(0xff3b3b, 0.45));
-    box.rotation.y = Math.PI / 4;
-    g.add(box);
-    const fryGeo = new T.BoxGeometry(0.08, 0.75, 0.08), fryMat = mat(0xffd23f, 0.55);
-    for (let i = 0; i < 9; i++){
-      const f = new T.Mesh(fryGeo, fryMat);
-      f.position.set((i % 3 - 1) * 0.15 + rand(-0.03, 0.03), 0.35 + rand(0, 0.15), (Math.floor(i / 3) - 1) * 0.13);
-      f.rotation.set(rand(-0.2, 0.2), rand(0, 1), rand(-0.25, 0.25));
-      g.add(f);
-    }
-    return g;
-  }
+/* --- Admin forms --- */
+function adminEditRestaurant(id){
+  const r = restaurant(id); if (!r) return;
+  $("#ar-id").value = r.id; $("#ar-name").value = r.name; $("#ar-cuisine").value = r.cuisine; $("#ar-desc").value = r.description;
+  $("#ar-image").value = r.image || ""; $("#ar-eta").value = r.eta ?? ""; $("#ar-fee").value = r.fee ?? ""; $("#ar-min").value = r.min ?? "";
+  $("#ar-offer").value = r.offer || "auto"; $("#ar-color").value = restaurantColor(r);
+  $("#restaurant-form").scrollIntoView({behavior: "smooth", block: "center"});
+}
+function adminSaveRestaurant(){
+  const id = $("#ar-id").value || uid("r");
+  const old = restaurant(id);
+  const r = {
+    ...(old || {active: true}), id,
+    name: $("#ar-name").value.trim(), cuisine: $("#ar-cuisine").value.trim(), description: $("#ar-desc").value.trim(),
+    image: $("#ar-image").value.trim(), color: $("#ar-color").value,
+    eta: num($("#ar-eta").value) ?? undefined, fee: num($("#ar-fee").value) ?? undefined, min: num($("#ar-min").value) ?? undefined,
+    offer: $("#ar-offer").value === "auto" ? undefined : $("#ar-offer").value
+  };
+  if (old) S.restaurants = S.restaurants.map(x => x.id === id ? r : x); else S.restaurants.push(r);
+  save(); toast("Restaurant saved"); refresh();
+}
+function adminEditDish(id){
+  const d = dish(id); if (!d) return;
+  $("#ad-id").value = d.id; $("#ad-rest").value = d.restaurantId; $("#ad-name").value = d.name; $("#ad-cat").value = d.category;
+  $("#ad-price").value = d.price; $("#ad-was").value = d.was ?? ""; $("#ad-kcal").value = d.kcal ?? ""; $("#ad-desc").value = d.description; $("#ad-image").value = d.image || "";
+  $("#dish-form").scrollIntoView({behavior: "smooth", block: "center"});
+}
+function adminSaveDish(){
+  const id = $("#ad-id").value || uid("d");
+  const old = dish(id);
+  const d = {
+    ...(old || {available: true}), id,
+    restaurantId: $("#ad-rest").value, name: $("#ad-name").value.trim(), category: $("#ad-cat").value,
+    price: Number($("#ad-price").value), was: num($("#ad-was").value) ?? undefined, kcal: num($("#ad-kcal").value) ?? undefined,
+    description: $("#ad-desc").value.trim(), image: $("#ad-image").value.trim()
+  };
+  if (old) S.dishes = S.dishes.map(x => x.id === id ? d : x); else S.dishes.push(d);
+  save(); toast("Menu item saved"); refresh();
+}
 
-  function makePizza(){
-    const g = new T.Group();
-    const shape = new T.Shape();
-    shape.moveTo(0, -0.9); shape.lineTo(0.6, 0.5); shape.quadraticCurveTo(0, 0.68, -0.6, 0.5); shape.lineTo(0, -0.9);
-    const geo = new T.ExtrudeGeometry(shape, {depth: 0.1, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2});
-    g.add(new T.Mesh(geo, mat(0xffc94a, 0.5)));
-    const crust = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 1.3, 12), mat(0xd98a3d, 0.7));
-    crust.rotation.z = Math.PI / 2; crust.position.set(0, 0.56, 0.06);
-    g.add(crust);
-    const pepGeo = new T.CylinderGeometry(0.11, 0.11, 0.03, 20), pepMat = mat(0xd7263d, 0.5);
-    [[0, -0.35], [-0.2, 0.25], [0.22, 0.12]].forEach(([x, y]) => {
-      const p = new T.Mesh(pepGeo, pepMat); p.rotation.x = Math.PI / 2; p.position.set(x, y, 0.15); g.add(p);
+/* Header: shrink on scroll; home builder reacts to scroll */
+window.addEventListener("scroll", () => {
+  $("#topbar").classList.toggle("scrolled", window.scrollY > 8);
+  F3D.onScroll();
+}, {passive: true});
+window.addEventListener("resize", () => { syncSegs(); moveInk(); });
+window.addEventListener("hashchange", route);
+
+/* ---------- 11. 3D (three.js) ---------- */
+const F3D = (() => {
+  const CDNS = [
+    "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js",
+    "https://unpkg.com/three@0.128.0/build/three.min.js"
+  ];
+  let T = null, failed = false;
+  const cache = new Map();
+  const queue = [];
+  let pumping = false;
+  let thumbR = null, thumbScene = null, thumbCam = null, thumbShadow = null;
+  const canvases = {builder: makeCanvas(), item: makeCanvas(), map: makeCanvas()};
+  const stages = {};
+  let mapCtl = null, wipeCtl = null;
+  let lastItem = null, lastMapPickup = false, mapProgress = {p: 0, status: "Received"};
+  let sharedTex = {};
+
+  function makeCanvas(){ const c = document.createElement("canvas"); c.className = "gl"; return c; }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  /* --- loading --- */
+  function loadScript(src){
+    return new Promise(res => {
+      const s = document.createElement("script");
+      const timer = setTimeout(() => { s.remove(); res(false); }, 7000);
+      s.src = src; s.async = true;
+      s.onload = () => { clearTimeout(timer); res(!!window.THREE); };
+      s.onerror = () => { clearTimeout(timer); s.remove(); res(false); };
+      document.head.appendChild(s);
     });
-    return g;
+  }
+  async function init(){
+    try{
+      const test = document.createElement("canvas");
+      if (!(test.getContext("webgl") || test.getContext("experimental-webgl"))) throw new Error("WebGL not supported");
+      if (!window.THREE){ for (const src of CDNS){ if (await loadScript(src)) break; } }
+      if (!window.THREE) throw new Error("three.js could not be loaded");
+      T = window.THREE;
+      setupThumbs();
+      return true;
+    } catch (err){
+      console.info("3D disabled:", err.message);
+      failed = true; T = null;
+      return false;
+    }
+  }
+  function remount(){
+    hydrate();
+    if ($('[data-gl="builder"]')) mountBuilder();
+    if ($('[data-gl="map"]')) mountMap(lastMapPickup);
+    if (lastItem && !$("#item-sheet").classList.contains("hidden")) mountItem(lastItem.d, lastItem.sel);
   }
 
-  function makeSoda(){
+  /* --- small helpers --- */
+  function rng(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function mat(color, rough = 0.6, extra = {}){ return new T.MeshStandardMaterial(Object.assign({color, roughness: rough, metalness: 0}, extra)); }
+  function mesh(geo, color, rough, extra){ return new T.Mesh(geo, mat(color, rough, extra)); }
+  function put(obj, x = 0, y = 0, z = 0){ obj.position.set(x, y, z); return obj; }
+  const cyl = (rt, rb, h, s = 40, hs = 1, open = false, t0 = 0, tl = Math.PI * 2) => new T.CylinderGeometry(rt, rb, h, s, hs, open, t0, tl);
+  const sph = (r, ws = 24, hs = 16) => new T.SphereGeometry(r, ws, hs);
+  const box = (x, y, z) => new T.BoxGeometry(x, y, z);
+  function lumpy(r, amp, detail, seed){
+    const g = new T.IcosahedronGeometry(r, detail);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++){
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const n = Math.sin(x * 7.1 + seed) * Math.cos(y * 6.3 - seed) + Math.sin(z * 8.2 + seed * 0.7) * 0.6;
+      const k = 1 + amp * n * 0.5;
+      p.setXYZ(i, x * k, y * k, z * k);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+  function capsule(r, len, color, rough = 0.6){
     const g = new T.Group();
-    g.add(new T.Mesh(new T.CylinderGeometry(0.36, 0.27, 0.9, 32), mat(0xffffff, 0.4)));
-    const band = new T.Mesh(new T.CylinderGeometry(0.345, 0.315, 0.3, 32), mat(0x0e4b3a, 0.35));
-    band.position.y = 0.05; g.add(band);
-    const lid = new T.Mesh(new T.CylinderGeometry(0.39, 0.39, 0.07, 32), mat(0xf2f2f2, 0.3));
-    lid.position.y = 0.48; g.add(lid);
-    const straw = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 0.8, 10), mat(0xffd23f, 0.4));
-    straw.position.set(0.08, 0.8, 0); straw.rotation.z = -0.25; g.add(straw);
+    g.add(mesh(cyl(r, r, len, 16), color, rough));
+    g.add(put(mesh(sph(r, 16, 10), color, rough), 0, len / 2, 0));
+    g.add(put(mesh(sph(r, 16, 10), color, rough), 0, -len / 2, 0));
     return g;
   }
-
-  function dotTexture(){
-    const c = document.createElement("canvas"); c.width = c.height = 64;
-    const ctx = c.getContext("2d"), grd = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grd.addColorStop(0, "rgba(255,255,255,1)"); grd.addColorStop(0.4, "rgba(255,255,255,.6)"); grd.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = grd; ctx.fillRect(0, 0, 64, 64);
-    return new T.CanvasTexture(c);
-  }
-
-  function shadowTexture(){
+  function radialTexture(inner, outer){
     const c = document.createElement("canvas"); c.width = c.height = 128;
     const ctx = c.getContext("2d"), grd = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    grd.addColorStop(0, "rgba(0,0,0,.55)"); grd.addColorStop(1, "rgba(0,0,0,0)");
+    grd.addColorStop(0, inner); grd.addColorStop(1, outer);
     ctx.fillStyle = grd; ctx.fillRect(0, 0, 128, 128);
-    return new T.CanvasTexture(c);
+    const tex = new T.CanvasTexture(c); tex.__keep = true;
+    return tex;
   }
-
-  /* ---------- Hero scene: interactive burger + floating food ---------- */
-  function initHero(){
-    const canvas = document.getElementById("hero-webgl");
-    if (!canvas || !heroVisual) return null;
-    const renderer = new T.WebGLRenderer({canvas, alpha: true, antialias: true});
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-    const scene = new T.Scene();
-    const camera = new T.PerspectiveCamera(40, 1, 0.1, 100);
-    const BASE_Z = 9.5;
-    camera.position.set(0, 0.4, BASE_Z);
-
-    // Lights: warm key, colored rims for a vibrant look
-    scene.add(new T.HemisphereLight(0xfff1e0, 0x2a1650, 0.75));
-    const key = new T.DirectionalLight(0xffffff, 1.0); key.position.set(4, 6, 5); scene.add(key);
-    const goldL = new T.PointLight(0xd7b96e, 1.5, 20); goldL.position.set(-5, -1, 3); scene.add(goldL);
-    const warm = new T.PointLight(0xffe2a8, 1.2, 20); warm.position.set(5, -3, 2); scene.add(warm);
-    const rim = new T.PointLight(0x5fbf98, 1.4, 20); rim.position.set(0, 4, -4); scene.add(rim);
-
-    const {group: burger, layers} = makeBurger();
-    scene.add(burger);
-
-    const shadow = new T.Mesh(new T.PlaneGeometry(4.4, 4.4), new T.MeshBasicMaterial({map: shadowTexture(), transparent: true, depthWrite: false}));
-    shadow.rotation.x = -Math.PI / 2; shadow.position.y = -1.75;
-    scene.add(shadow);
-
-    const floaters = [
-      {mesh: makeDonut(), base: new T.Vector3(-3.1, 1.7, -1)},
-      {mesh: makeFries(), base: new T.Vector3(3.0, 1.5, -0.8)},
-      {mesh: makePizza(), base: new T.Vector3(-2.9, -1.6, 0.2)},
-      {mesh: makeSoda(),  base: new T.Vector3(2.9, -1.5, 0.3)}
-    ].map((f, i) => {
-      f.mesh.position.copy(f.base);
-      f.mesh.scale.setScalar(0.85);
-      f.phase = i * 1.7; f.speed = rand(0.8, 1.3);
-      f.spin = new T.Vector3(rand(-0.4, 0.4), rand(0.3, 0.8), rand(-0.3, 0.3));
-      scene.add(f.mesh);
-      return f;
-    });
-
-    // Sparkles orbiting the burger
-    const sparkN = 70, sPos = new Float32Array(sparkN * 3), sCol = new Float32Array(sparkN * 3), col = new T.Color();
-    for (let i = 0; i < sparkN; i++){
-      const a = rand(0, Math.PI * 2), r = rand(2.2, 4.2);
-      sPos.set([Math.cos(a) * r, rand(-2, 2.4), Math.sin(a) * r], i * 3);
-      col.setHex(pick(HERO_SPARKS)); sCol.set([col.r, col.g, col.b], i * 3);
-    }
-    const sparkGeo = new T.BufferGeometry();
-    sparkGeo.setAttribute("position", new T.BufferAttribute(sPos, 3));
-    sparkGeo.setAttribute("color", new T.BufferAttribute(sCol, 3));
-    const sparkles = new T.Points(sparkGeo, new T.PointsMaterial({size: 0.16, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending}));
-    scene.add(sparkles);
-
-    // Interaction state
-    const s = {active: true, visible: true, hover: false, spread: 0, dragging: false, lastX: 0, downX: 0, vel: 0, rotY: -0.4, mx: 0, my: 0, squash: 0, t: 0};
-
-    heroVisual.addEventListener("pointerenter", () => { s.hover = true; });
-    heroVisual.addEventListener("pointerleave", () => { s.hover = false; s.dragging = false; s.mx = 0; s.my = 0; heroVisual.classList.remove("grabbing"); });
-    heroVisual.addEventListener("pointermove", e => {
-      const r = heroVisual.getBoundingClientRect();
-      s.mx = ((e.clientX - r.left) / r.width) * 2 - 1;
-      s.my = ((e.clientY - r.top) / r.height) * 2 - 1;
-      if (s.dragging){ const dx = e.clientX - s.lastX; s.rotY += dx * 0.012; s.vel = dx * 0.012; s.lastX = e.clientX; }
-    });
-    heroVisual.addEventListener("pointerdown", e => {
-      s.dragging = true; s.lastX = s.downX = e.clientX; heroVisual.classList.add("grabbing");
-      if (e.pointerType === "touch") s.hover = true;
-    });
-    window.addEventListener("pointerup", e => {
-      if (!s.dragging) return;
-      s.dragging = false; heroVisual.classList.remove("grabbing");
-      if (Math.abs(e.clientX - s.downX) < 5) s.squash = 1; // a tap/click → bounce
-      if (e.pointerType === "touch") setTimeout(() => { s.hover = false; }, 1200);
-      if (reduceMotion) renderOnce();
-    });
-
-    if ("IntersectionObserver" in window){
-      new IntersectionObserver(([entry]) => { s.visible = entry.isIntersecting; schedule(); }).observe(heroVisual);
-    }
-    document.addEventListener("visibilitychange", () => schedule());
-
-    const running = () => s.active && s.visible && !document.hidden && !reduceMotion;
-    let raf = 0, last = 0;
-
-    function resize(){
-      const w = heroVisual.clientWidth, h = heroVisual.clientHeight;
-      if (!w || !h) return;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.position.z = BASE_Z / Math.pow(Math.min(1, camera.aspect), 0.9);
-      camera.updateProjectionMatrix();
-      if (!running()) renderOnce();
-    }
-    if ("ResizeObserver" in window) new ResizeObserver(resize).observe(heroVisual);
-    else window.addEventListener("resize", resize);
-    resize();
-
-    function update(dt){
-      s.t += dt;
-      const t = s.t;
-      if (!s.dragging){ s.vel *= 0.94; s.rotY += s.vel + dt * 0.35; }
-      burger.rotation.y = s.rotY;
-      burger.rotation.x += ((s.my * 0.25 + 0.15) - burger.rotation.x) * 0.08;
-      burger.rotation.z += ((-s.mx * 0.12) - burger.rotation.z) * 0.08;
-      burger.position.y = Math.sin(t * 1.4) * 0.12;
-      shadow.scale.setScalar(1 - Math.sin(t * 1.4) * 0.06);
-
-      // Hover = exploded view: layers separate vertically
-      s.spread += ((s.hover ? 1 : 0) - s.spread) * 0.08;
-      layers.forEach(m => { m.position.y = m.userData.baseY + (m.userData.order - 2.5) * s.spread * 0.32; });
-
-      // Click = squash & stretch bounce
-      s.squash *= 0.9;
-      const q = Math.sin(t * 28) * s.squash * 0.14;
-      burger.scale.set(1 + q, 1 - q, 1 + q);
-
-      floaters.forEach(f => {
-        f.mesh.position.y = f.base.y + Math.sin(t * f.speed + f.phase) * 0.25;
-        f.mesh.position.x = f.base.x + s.mx * -0.25;
-        f.mesh.rotation.x += dt * f.spin.x;
-        f.mesh.rotation.y += dt * f.spin.y;
-        f.mesh.rotation.z += dt * f.spin.z;
-      });
-      sparkles.rotation.y = t * 0.12;
-
-      camera.position.x += (s.mx * 0.6 - camera.position.x) * 0.05;
-      camera.position.y += (0.4 - s.my * 0.4 - camera.position.y) * 0.05;
-      camera.lookAt(0, 0, 0);
-    }
-
-    function renderOnce(){ update(0); renderer.render(scene, camera); }
-
-    function tick(now){
-      raf = 0;
-      if (!running()) return;
-      const dt = Math.min((now - last) / 1000, 0.05); last = now;
-      update(dt);
-      renderer.render(scene, camera);
-      raf = requestAnimationFrame(tick);
-    }
-    function schedule(){
-      if (raf || !running()) return;
-      last = performance.now();
-      raf = requestAnimationFrame(tick);
-    }
-
-    renderOnce();
-    schedule();
-    return {
-      setActive(on){ s.active = on; if (on){ resize(); schedule(); } }
-    };
+  function stripeTexture(){
+    if (sharedTex.stripes) return sharedTex.stripes;
+    const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+    const ctx = c.getContext("2d");
+    for (let i = 0; i < 16; i++){ ctx.fillStyle = i % 2 ? "#ffffff" : "#d93a2b"; ctx.fillRect(i * 16, 0, 16, 64); }
+    const tex = new T.CanvasTexture(c); tex.__keep = true;
+    sharedTex.stripes = tex;
+    return tex;
   }
-
-  /* ---------- Background scene: particles, floating shapes, confetti ---------- */
-  function initBackground(){
-    const canvas = document.getElementById("bg-webgl");
-    if (!canvas) return null;
-    const renderer = new T.WebGLRenderer({canvas, alpha: true, antialias: false, powerPreference: "low-power"});
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
-    const scene = new T.Scene();
-    const camera = new T.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
-    camera.position.z = 12;
-
-    scene.add(new T.AmbientLight(0xffffff, 0.55));
-    const dl = new T.DirectionalLight(0xffffff, 0.9); dl.position.set(3, 5, 6); scene.add(dl);
-    const pl = new T.PointLight(0xd7b96e, 1.0, 40); pl.position.set(-8, -4, 4); scene.add(pl);
-
-    // Glowing particle field
-    const N = window.innerWidth < 700 ? 160 : 360;
-    const pos = new Float32Array(N * 3), colors = new Float32Array(N * 3), c = new T.Color();
-    for (let i = 0; i < N; i++){
-      pos.set([rand(-18, 18), rand(-30, 30), rand(-10, 4)], i * 3);
-      c.setHex(pick(PALETTE)); colors.set([c.r, c.g, c.b], i * 3);
-    }
-    const pGeo = new T.BufferGeometry();
-    pGeo.setAttribute("position", new T.BufferAttribute(pos, 3));
-    pGeo.setAttribute("color", new T.BufferAttribute(colors, 3));
-    const points = new T.Points(pGeo, new T.PointsMaterial({size: 0.13, map: dotTexture(), vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false}));
-    scene.add(points);
-
-    // Floating low-poly shapes (some solid, some wireframe)
-    const geos = [
-      new T.IcosahedronGeometry(0.9, 0), new T.OctahedronGeometry(0.8, 0), new T.TorusGeometry(0.7, 0.25, 12, 32),
-      new T.DodecahedronGeometry(0.75, 0), new T.TorusKnotGeometry(0.55, 0.18, 64, 10)
-    ];
-    const shapes = [];
-    for (let i = 0; i < 9; i++){
-      const color = PALETTE[i % PALETTE.length];
-      const material = i % 2
-        ? new T.MeshBasicMaterial({color, wireframe: true, transparent: true, opacity: 0.28})
-        : new T.MeshStandardMaterial({color, roughness: 0.35, metalness: 0.2, flatShading: true, transparent: true, opacity: 0.45});
-      const m = new T.Mesh(geos[i % geos.length], material);
-      m.position.set(rand(-11, 11), rand(-14, 10), rand(-7, -2));
-      m.userData = {baseY: m.position.y, phase: rand(0, 6), spin: new T.Vector3(rand(-0.4, 0.4), rand(-0.4, 0.4), 0)};
-      scene.add(m); shapes.push(m);
-    }
-
-    // Confetti pieces (spawned by burst())
-    const confGeo = new T.PlaneGeometry(0.16, 0.08);
-    const confMats = [0x0e4b3a, 0xd7b96e, 0x1f6b54, 0xb39b5e, 0xe8c77c, 0x9cc3a9].map(color => new T.MeshBasicMaterial({color, side: T.DoubleSide}));
-    let confetti = [];
-
-    let px = 0, py = 0;
-    window.addEventListener("pointermove", e => { px = e.clientX / window.innerWidth - 0.5; py = e.clientY / window.innerHeight - 0.5; }, {passive: true});
-    window.addEventListener("resize", () => {
-      renderer.setSize(window.innerWidth, window.innerHeight, false);
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      if (reduceMotion) renderer.render(scene, camera);
-    });
-
-    let raf = 0, last = performance.now(), t = 0;
-    function tick(now){
-      raf = 0;
-      if (document.hidden) return;
-      const dt = Math.min((now - last) / 1000, 0.05); last = now; t += dt;
-
-      points.rotation.y += dt * 0.02;
-      shapes.forEach(m => {
-        m.rotation.x += dt * m.userData.spin.x;
-        m.rotation.y += dt * m.userData.spin.y;
-        m.position.y = m.userData.baseY + Math.sin(t * 0.6 + m.userData.phase) * 0.5;
-      });
-      camera.position.x += (px * 1.6 - camera.position.x) * 0.04;
-      camera.position.y += ((-window.scrollY * 0.004 - py * 1.2) - camera.position.y) * 0.06;
-
-      if (confetti.length){
-        confetti = confetti.filter(p => {
-          p.life -= dt;
-          p.vel.y -= 9.8 * dt;
-          p.vel.multiplyScalar(0.985);
-          p.mesh.position.addScaledVector(p.vel, dt);
-          p.mesh.rotation.x += p.spin.x * dt; p.mesh.rotation.y += p.spin.y * dt; p.mesh.rotation.z += p.spin.z * dt;
-          if (p.life <= 0 || p.mesh.position.y < camera.position.y - 9){ scene.remove(p.mesh); return false; }
-          return true;
+  function shadowMesh(){
+    if (!sharedTex.shadow) sharedTex.shadow = radialTexture("rgba(40,30,10,0.42)", "rgba(40,30,10,0)");
+    const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.MeshBasicMaterial({map: sharedTex.shadow, transparent: true, depthWrite: false}));
+    m.rotation.x = -Math.PI / 2;
+        return m;
+  }
+  function lights(scene){
+    scene.add(new T.HemisphereLight(0xffffff, 0xd9cfb8, 1.0));
+    const key = new T.DirectionalLight(0xffffff, 0.95); key.position.set(3, 6, 5); scene.add(key);
+    const fill = new T.DirectionalLight(0xfff0d6, 0.35); fill.position.set(-5, 2, 2); scene.add(fill);
+    const rim = new T.DirectionalLight(0xffffff, 0.45); rim.position.set(0, 3, -6); scene.add(rim);
+  }
+  function dispose(obj){
+    obj.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material){
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+          if (m.map && !m.map.__keep) m.map.dispose();
+          m.dispose();
         });
       }
+    });
+  }
+  const easeOutBack = k => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
 
-      renderer.render(scene, camera);
-      raf = requestAnimationFrame(tick);
+  /* --- food models --- */
+  const BUN = {brioche: 0xd8893a, sesame: 0xe6a24e, potato: 0xf0c47c};
+  const SAUCE = {house: 0xef9a5c, bbq: 0x6b2a17, garlic: 0xf4ecd6, spicy: 0xe2572c};
+
+  function burgerCfg(v, sel){
+    if (v === "build" && sel){
+      return {bun: sel.bun?.[0] || "brioche", patty: sel.patty?.[0] || "beef", patties: Number(sel.patties?.[0] || 1), cheese: Number(sel.cheese?.[0] ?? 1), top: new Set(sel.toppings || []), sauce: sel.sauce?.[0] || "house"};
     }
-    const start = () => { if (!raf && !reduceMotion && !document.hidden){ last = performance.now(); raf = requestAnimationFrame(tick); } };
-    document.addEventListener("visibilitychange", start);
-    if (reduceMotion) renderer.render(scene, camera);
-    start();
-
     return {
-      burst(n = 170){
-        if (reduceMotion) return;
-        for (let i = 0; i < n; i++){
-          const mesh = new T.Mesh(confGeo, confMats[i % confMats.length]);
-          mesh.position.set(camera.position.x + rand(-2.5, 2.5), camera.position.y - 4 + rand(0, 1), 4);
-          scene.add(mesh);
-          confetti.push({
-            mesh, life: rand(3, 4.5),
-            vel: new T.Vector3(rand(-6, 6), rand(8, 14), rand(-2, 2)),
-            spin: new T.Vector3(rand(-10, 10), rand(-10, 10), rand(-10, 10))
-          });
+      beef: {bun: "sesame", patty: "beef", patties: 1, cheese: 1, top: new Set(["lettuce", "tomato", "onion", "pickles"]), sauce: "house"},
+      double: {bun: "sesame", patty: "beef", patties: 2, cheese: 2, top: new Set(["lettuce", "pickles", "onion"]), sauce: "house"},
+      smoky: {bun: "brioche", patty: "beef", patties: 1, cheese: 1, top: new Set(["bacon", "onion", "lettuce"]), sauce: "bbq"},
+      chicken: {bun: "brioche", patty: "chicken", patties: 1, cheese: 0, top: new Set(["lettuce", "tomato"]), sauce: "garlic"},
+      build: {bun: "brioche", patty: "beef", patties: 1, cheese: 1, top: new Set(["lettuce", "tomato", "pickles"]), sauce: "house"}
+    }[v] || null;
+  }
+
+  function makeBurger(v, sel){
+    const cfg = burgerCfg(v, sel) || burgerCfg("beef");
+    const g = new T.Group(), layers = [];
+    let y = 0;
+    const push = (obj, h) => { obj.position.y += y + h / 2; obj.userData.baseY = obj.position.y; g.add(obj); layers.push(obj); y += h; };
+    const R = rng(11);
+
+    push(mesh(cyl(1.42, 1.32, 0.42), BUN[cfg.bun], 0.55), 0.42);
+
+    for (let i = 0; i < cfg.patties; i++){
+      if (cfg.patty === "chicken"){
+        const geo = cyl(1.56, 1.48, 0.44, 36, 3);
+        const p = geo.attributes.position;
+        for (let k = 0; k < p.count; k++){
+          const x = p.getX(k), yy = p.getY(k), z = p.getZ(k);
+          const n = 1 + 0.06 * Math.sin(x * 9 + z * 7) * Math.cos(z * 8 - x * 5);
+          p.setXYZ(k, x * n, yy + 0.04 * Math.sin(x * 11) * Math.cos(z * 9), z * n);
         }
-        start();
+        geo.computeVertexNormals();
+        push(mesh(geo, 0xd2892f, 1), 0.44);
+      } else {
+        const geo = cyl(1.52, 1.52, 0.36, 40, 2);
+        const p = geo.attributes.position;
+        for (let k = 0; k < p.count; k++){
+          const x = p.getX(k), yy = p.getY(k), z = p.getZ(k);
+          const n = 1 + 0.03 * Math.sin(x * 7 + z * 5) * Math.cos(z * 6 - x * 3);
+          p.setXYZ(k, x * n, yy + 0.02 * Math.sin(x * 9) * Math.cos(z * 8), z * n);
+        }
+        geo.computeVertexNormals();
+        push(mesh(geo, 0x5c2e17, 0.95), 0.36);
       }
+      const slices = cfg.cheese === 2 && cfg.patties === 1 ? 2 : (cfg.cheese >= 1 && i === 0) || (cfg.cheese === 2 && i === 1) ? 1 : 0;
+      for (let s = 0; s < slices; s++){
+        const cg = new T.BoxGeometry(3.05, 0.06, 3.05, 16, 1, 16);
+        const p = cg.attributes.position;
+        for (let k = 0; k < p.count; k++){ const x = p.getX(k), z = p.getZ(k), r = Math.hypot(x, z); if (r > 1.45) p.setY(k, p.getY(k) - (r - 1.45) * 0.55); }
+        cg.computeVertexNormals();
+        const c = mesh(cg, 0xf6b928, 0.4);
+        c.rotation.y = Math.PI / 4 + s * 0.4;
+        push(c, 0.06);
+      }
+    }
+    if (cfg.top.has("bacon")){
+      const bg = new T.Group();
+      for (let s = 0; s < 2; s++){
+        const geo = new T.BoxGeometry(2.7, 0.06, 0.42, 24, 1, 1);
+        const p = geo.attributes.position;
+        for (let k = 0; k < p.count; k++) p.setY(k, p.getY(k) + Math.sin(p.getX(k) * 4 + s) * 0.06);
+        geo.computeVertexNormals();
+        const m = mesh(geo, 0xa4402c, 0.7); m.position.z = s ? 0.35 : -0.3; m.rotation.y = s ? 0.35 : -0.25; bg.add(m);
+      }
+      push(bg, 0.12);
+    }
+    if (cfg.top.has("onion")){
+      const og = new T.Group();
+      [[-0.5, 0.2], [0.45, -0.35], [0.2, 0.6]].forEach(([x, z]) => { const t = mesh(new T.TorusGeometry(0.42, 0.06, 8, 28), 0xe7cfe8, 0.5); t.rotation.x = Math.PI / 2; og.add(put(t, x, 0, z)); });
+      push(og, 0.1);
+    }
+    if (cfg.top.has("pickles")){
+      const pg = new T.Group();
+      [[-0.6, -0.2], [0.5, 0.4], [0.1, -0.7], [0.7, -0.4]].forEach(([x, z]) => pg.add(put(mesh(cyl(0.3, 0.3, 0.05, 20), 0x7da24a, 0.5), x, 0, z)));
+      push(pg, 0.06);
+    }
+    if (cfg.top.has("jalapeno")){
+      const jg = new T.Group();
+      for (let k = 0; k < 6; k++){ const t = mesh(new T.TorusGeometry(0.16, 0.06, 8, 18), 0x3c8a35, 0.5); t.rotation.x = Math.PI / 2; jg.add(put(t, Math.cos(k) * 0.9, 0, Math.sin(k * 1.7) * 0.9)); }
+      push(jg, 0.1);
+    }
+    if (cfg.top.has("tomato")){
+      const tg = new T.Group();
+      [[-0.55, 0.25], [0.6, -0.3], [0.1, 0.75]].forEach(([x, z]) => tg.add(put(mesh(cyl(0.62, 0.62, 0.13, 32), 0xd9352a, 0.35), x, 0, z)));
+      push(tg, 0.13);
+    }
+    if (cfg.top.has("lettuce")){
+      const geo = new T.CircleGeometry(1.8, 120);
+      const p = geo.attributes.position;
+      for (let k = 0; k < p.count; k++){
+        const x = p.getX(k), yy = p.getY(k), r = Math.hypot(x, yy), a = Math.atan2(yy, x), f = r / 1.8;
+        const grow = 1 + 0.05 * Math.sin(a * 9);
+        p.setXYZ(k, x * grow, yy * grow, (Math.sin(a * 14) * 0.09 + Math.sin(a * 5) * 0.04) * f);
+      }
+      geo.computeVertexNormals();
+      const l = mesh(geo, 0x6cc24a, 0.55, {side: T.DoubleSide});
+      l.rotation.x = -Math.PI / 2;
+      push(l, 0.12);
+    }
+    if (cfg.sauce && cfg.sauce !== "none"){
+      const sg = new T.Group();
+      sg.add(mesh(cyl(1.4, 1.4, 0.05, 40), SAUCE[cfg.sauce], 0.25));
+      for (let k = 0; k < 6; k++){ const a = k * 1.05 + R(); const d = mesh(sph(0.11, 12, 8), SAUCE[cfg.sauce], 0.25); d.scale.set(1, 1.6, 1); sg.add(put(d, Math.cos(a) * 1.38, -0.08, Math.sin(a) * 1.38)); }
+      push(sg, 0.05);
+    }
+    // top bun
+    const top = new T.Group();
+    const bunMat = mat(BUN[cfg.bun], cfg.bun === "brioche" ? 0.38 : 0.55);
+    const baseB = new T.Mesh(cyl(1.5, 1.46, 0.2), bunMat); baseB.position.y = 0.1; top.add(baseB);
+    const dome = new T.Mesh(new T.SphereGeometry(1.5, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2), bunMat); dome.scale.y = 0.7; dome.position.y = 0.2; top.add(dome);
+    if (cfg.bun === "sesame"){
+      const sg = sph(1, 8, 6), sm = mat(0xfff4dc, 0.5);
+      for (let k = 0; k < 34; k++){
+        const polar = 0.15 + R() * 1.05, az = R() * Math.PI * 2;
+        const s = new T.Mesh(sg, sm);
+        s.position.set(Math.sin(polar) * Math.cos(az) * 1.52, 0.2 + Math.cos(polar) * 1.52 * 0.7, Math.sin(polar) * Math.sin(az) * 1.52);
+        s.scale.set(0.07, 0.035, 0.035);
+        s.lookAt(s.position.x * 2, s.position.y * 2, s.position.z * 2);
+        top.add(s);
+      }
+    }
+    top.children.forEach(c => { c.position.y -= 0.625; });
+    push(top, 1.25);
+    return {group: g, layers};
+  }
+
+  function makeFries(v){
+    const g = new T.Group(), R = rng(5);
+    if (v === "hash"){
+      const sleeve = mesh(cyl(0.9, 0.9, 0.9, 4, 1, true), 0xf4efe4, 0.7, {side: T.DoubleSide}); sleeve.rotation.y = Math.PI / 4; sleeve.scale.set(1, 1, 0.45); g.add(sleeve);
+      for (let i = 0; i < 3; i++){ const h = mesh(lumpy(0.5, 0.12, 2, i), 0xd9a24a, 0.9); h.scale.set(1.3, 0.35, 0.9); g.add(put(h, (i - 1) * 0.15, 0.35 + i * 0.18, (i - 1) * 0.05)); }
+      return g;
+    }
+    const carton = mesh(cyl(0.8, 0.58, 1.1, 4, 1, true), 0xe0412f, 0.55, {side: T.DoubleSide}); carton.rotation.y = Math.PI / 4; g.add(carton);
+    const band = mesh(cyl(0.74, 0.68, 0.2, 4, 1, true), 0xf6c344, 0.5, {side: T.DoubleSide}); band.rotation.y = Math.PI / 4; band.position.y = -0.05; band.scale.setScalar(1.015); g.add(band);
+    const fm = mat(0xf5c542, 0.7), fg = box(0.12, 1.25, 0.12);
+    for (let i = 0; i < 18; i++){
+      const f = new T.Mesh(fg, fm);
+      f.position.set((R() - 0.5) * 0.75, 0.35 + R() * 0.35, (R() - 0.5) * 0.75);
+      f.rotation.set((R() - 0.5) * 0.4, R() * 2, (R() - 0.5) * 0.4);
+      g.add(f);
+    }
+    if (v === "loaded"){
+      for (let i = 0; i < 6; i++){ const c = mesh(sph(0.2, 16, 10), 0xf2a51f, 0.3); c.scale.set(1.4, 0.5, 1.2); g.add(put(c, (R() - 0.5) * 0.6, 1.05 + R() * 0.15, (R() - 0.5) * 0.6)); }
+      for (let i = 0; i < 10; i++) g.add(put(mesh(box(0.06, 0.03, 0.06), 0x3f8f3a, 0.6), (R() - 0.5) * 0.7, 1.15 + R() * 0.1, (R() - 0.5) * 0.7));
+    }
+    return g;
+  }
+
+  function makeRings(){
+    const g = new T.Group();
+    [[0, 0, 0, 1.2], [0.45, 0.32, 0.25, 0.9], [-0.35, 0.55, -0.2, 1.5]].forEach(([x, y, z, rx], i) => {
+      const t = mesh(new T.TorusGeometry(0.55, 0.2, 16, 40), i % 2 ? 0xd59a45 : 0xc9853a, 0.9);
+      t.rotation.set(rx, i * 0.6, 0.3); g.add(put(t, x, y, z));
+    });
+    return g;
+  }
+
+  function makePizza(v){
+    const g = new T.Group(), R = rng(9);
+    g.add(put(mesh(cyl(1.85, 1.85, 0.12, 48), 0xb98252, 0.8), 0, -0.14, 0));
+    g.add(mesh(cyl(1.62, 1.6, 0.16, 64), 0xe0a454, 0.75));
+    g.add(put(mesh(cyl(1.46, 1.46, 0.03, 64), 0xc8372a, 0.5), 0, 0.09, 0));
+    g.add(put(mesh(cyl(1.42, 1.42, 0.04, 64), 0xf6d06a, 0.45), 0, 0.11, 0));
+    const spots = [];
+    for (let i = 0; i < 12; i++){ const a = i * 2.4 + R() * 0.4, r = 0.35 + (i % 3) * 0.38; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    if (v === "pepperoni"){
+      spots.forEach(([x, z]) => g.add(put(mesh(cyl(0.2, 0.2, 0.04, 24), 0xb5291f, 0.45), x, 0.15, z)));
+    } else if (v === "margherita"){
+      spots.slice(0, 7).forEach(([x, z]) => { const m = mesh(sph(0.22, 16, 10), 0xfbf6ea, 0.5); m.scale.set(1, 0.3, 1); g.add(put(m, x, 0.14, z)); });
+      spots.slice(5).forEach(([x, z]) => { const b = mesh(sph(0.13, 12, 8), 0x3e8f3a, 0.5); b.scale.set(1, 0.18, 0.6); b.rotation.y = x * 3; g.add(put(b, x * 0.8 + 0.2, 0.16, z * 0.8)); });
+    } else if (v === "bbq"){
+      spots.forEach(([x, z], i) => g.add(put(mesh(lumpy(0.13, 0.3, 1, i), 0x9b5a2b, 0.8), x, 0.17, z)));
+      spots.slice(0, 6).forEach(([x, z]) => { const t = mesh(new T.TorusGeometry(0.14, 0.035, 6, 18), 0x8f3a7a, 0.5); t.rotation.x = Math.PI / 2; g.add(put(t, z * 0.9, 0.15, x * 0.9)); });
+    } else {
+      spots.forEach(([x, z], i) => { const m = mesh(sph(0.2, 16, 10), i % 2 ? 0xfbf3df : 0xf2b04a, 0.45); m.scale.set(1, 0.28, 1); g.add(put(m, x, 0.14, z)); });
+    }
+    return g;
+  }
+
+  function makeBread(v){
+    const g = new T.Group(), R = rng(3);
+    g.add(put(mesh(box(2.2, 0.03, 1.6), 0xf4efe4, 0.8), 0, -0.18, 0));
+    for (let i = 0; i < 5; i++){
+      const s = capsule(0.17, 1.4, v === "cinnamon" ? 0xc0763a : 0xdfa458, 0.75);
+      s.rotation.z = Math.PI / 2; s.rotation.y = (R() - 0.5) * 0.15;
+      g.add(put(s, 0, 0, (i - 2) * 0.32));
+      for (let k = 0; k < 6; k++) g.add(put(mesh(box(0.05, 0.03, 0.05), v === "cinnamon" ? 0xfdf8ee : 0x4d8f3a, 0.6), (R() - 0.5) * 1.3, 0.16, (i - 2) * 0.32 + (R() - 0.5) * 0.1));
+    }
+    return g;
+  }
+
+  function makeBucket(){
+    const g = new T.Group(), R = rng(4);
+    const b = new T.Mesh(cyl(1.0, 0.75, 1.3, 40, 1, true), new T.MeshStandardMaterial({map: stripeTexture(), roughness: 0.6, side: T.DoubleSide}));
+    g.add(b);
+    g.add(put(mesh(cyl(0.75, 0.75, 0.04, 32), 0xffffff, 0.6), 0, -0.65, 0));
+    const rim = mesh(new T.TorusGeometry(1.0, 0.05, 8, 48), 0xffffff, 0.5); rim.rotation.x = Math.PI / 2; g.add(put(rim, 0, 0.65, 0));
+    [[0, 0.85, 0], [-0.45, 0.72, 0.3], [0.45, 0.74, -0.2], [0.2, 0.7, 0.5], [-0.3, 0.75, -0.45], [0.55, 0.68, 0.35]].forEach(([x, y, z], i) => {
+      const p = mesh(lumpy(0.4, 0.22, 1, i * 3), i % 2 ? 0xc9802f : 0xd38f3b, 0.95);
+      p.scale.set(1, 0.85, 1.15); p.rotation.set(R(), R() * 3, R());
+      g.add(put(p, x, y, z));
+    });
+    const bone = new T.Group();
+    bone.add(mesh(cyl(0.06, 0.06, 0.5, 10), 0xf4efe4, 0.5));
+    bone.add(put(mesh(sph(0.1, 10, 8), 0xf4efe4, 0.5), 0, 0.27, 0));
+    bone.rotation.z = -0.7; g.add(put(bone, 0.25, 1.15, 0.05));
+    return g;
+  }
+
+  function makeNuggets(){
+    const g = new T.Group();
+    g.add(put(mesh(box(1.9, 0.3, 1.3), 0xe0412f, 0.55), 0, -0.15, 0));
+    g.add(put(mesh(box(1.7, 0.05, 1.1), 0xf4efe4, 0.7), 0, 0.02, 0));
+    [[-0.5, -0.2], [0.05, -0.25], [0.55, -0.15], [-0.3, 0.25], [0.3, 0.25]].forEach(([x, z], i) => {
+      const n = mesh(lumpy(0.3, 0.25, 1, i * 5), 0xd79a45, 0.95); n.scale.set(1.25, 0.6, 0.95); n.rotation.y = i;
+      g.add(put(n, x, 0.18, z));
+    });
+    const cup = new T.Group();
+    cup.add(mesh(cyl(0.28, 0.22, 0.26, 24), 0xffffff, 0.5));
+    cup.add(put(mesh(cyl(0.25, 0.25, 0.02, 24), 0xc8372a, 0.3), 0, 0.12, 0));
+    g.add(put(cup, 1.25, 0.0, 0.35));
+    return g;
+  }
+
+  function makeWings(){
+    const g = new T.Group();
+    g.add(put(mesh(cyl(1.5, 1.4, 0.08, 48), 0xffffff, 0.4), 0, -0.25, 0));
+    [[-0.5, 0.1, 0.4], [0.45, -0.3, -0.3], [0.5, 0.45, 2.1], [-0.4, -0.45, 1.2]].forEach(([x, z, ry], i) => {
+      const w = new T.Group();
+      const meat = mesh(lumpy(0.34, 0.2, 1, i * 7), 0xb5562a, 0.55); meat.scale.set(1, 0.85, 1.5); w.add(meat);
+      w.add(put(mesh(cyl(0.06, 0.06, 0.4, 10), 0xf4efe4, 0.5), 0, 0, 0.6)).children[1].rotation.x = Math.PI / 2;
+      w.rotation.y = ry; g.add(put(w, x, 0.05, z));
+    });
+    return g;
+  }
+
+  function cupBase(color, rTop = 0.6, rBot = 0.45, h = 1.4){
+    const g = new T.Group();
+    g.add(mesh(cyl(rTop, rBot, h, 40), color, 0.45));
+    return g;
+  }
+  function straw(color, h = 1.3){ const s = mesh(cyl(0.05, 0.05, h, 10), color, 0.4); s.rotation.z = -0.22; return s; }
+
+  function makeShake(v){
+    const col = {strawberry: 0xf49ac1, chocolate: 0x7b4a2e, vanilla: 0xf6e5c2}[v] || 0xf6e5c2;
+    const g = cupBase(col, 0.62, 0.45, 1.5);
+    g.add(put(mesh(cyl(0.66, 0.64, 0.1, 40), 0xffffff, 0.4), 0, 0.72, 0));
+    [[0, 0.95, 0, 0.5], [0.05, 1.28, 0, 0.36], [0, 1.52, 0.02, 0.22]].forEach(([x, y, z, r]) => g.add(put(mesh(sph(r, 24, 16), 0xfffaf0, 0.6), x, y, z)));
+    g.add(put(mesh(sph(0.13, 16, 10), 0xc8102e, 0.25), 0.04, 1.78, 0.02));
+    g.add(put(straw(0xe0412f, 1.5), 0.25, 1.35, -0.1));
+    return g;
+  }
+  function makeCoffee(){
+    const g = cupBase(0xf7f2ea, 0.58, 0.44, 1.3);
+    g.add(put(mesh(cyl(0.56, 0.5, 0.45, 40), 0xb88a5a, 0.8), 0, -0.05, 0)).children[1].scale.setScalar(1.03);
+    g.add(put(mesh(cyl(0.64, 0.64, 0.1, 40), 0xffffff, 0.4), 0, 0.7, 0));
+    g.add(put(mesh(cyl(0.48, 0.58, 0.14, 40), 0xffffff, 0.4), 0, 0.82, 0));
+    g.add(put(mesh(sph(0.12, 16, 10), 0x0e4b3a, 0.5), 0, -0.05, 0.56)).children[4].scale.set(1, 1, 0.2);
+    return g;
+  }
+  function makeIced(v){
+    const g = new T.Group();
+    const [bot, top] = {caramel: [0x9b6535, 0xe8d2b0], matcha: [0x7fb24f, 0xedf1dc], coffee: [0x5e3a22, 0xd9bf99]}[v] || [0x5e3a22, 0xd9bf99];
+    g.add(put(mesh(cyl(0.52, 0.42, 0.62, 32), bot, 0.4), 0, -0.4, 0));
+    g.add(put(mesh(cyl(0.57, 0.52, 0.62, 32), top, 0.4), 0, 0.22, 0));
+    for (let i = 0; i < 4; i++){ const c = mesh(box(0.26, 0.26, 0.26), 0xffffff, 0.1, {transparent: true, opacity: 0.55}); c.rotation.set(i, i * 2, 0); g.add(put(c, Math.cos(i * 1.6) * 0.25, 0.35 + (i % 2) * 0.15, Math.sin(i * 1.6) * 0.25)); }
+    g.add(mesh(cyl(0.62, 0.46, 1.5, 40, 1, true), 0xffffff, 0.1, {transparent: true, opacity: 0.28, side: T.DoubleSide, depthWrite: false}));
+    const lid = mesh(new T.SphereGeometry(0.63, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), 0xffffff, 0.1, {transparent: true, opacity: 0.3, depthWrite: false}); lid.scale.y = 0.45;
+    g.add(put(lid, 0, 0.75, 0));
+    g.add(put(straw(0x2f8a4f, 1.6), 0.2, 1.0, 0));
+    return g;
+  }
+  function makeSoda(v){
+    const col = {cola: 0xd93a2b, lemon: 0xf2cf3c, tea: 0xc98a3c, orange: 0xf39a2f}[v] || 0xd93a2b;
+    const g = cupBase(0xfdfbf7, 0.6, 0.45, 1.4);
+    const band = mesh(cyl(0.575, 0.51, 0.5, 40), col, 0.45); band.scale.setScalar(1.025); g.add(put(band, 0, 0.0, 0));
+    g.add(put(mesh(cyl(0.66, 0.66, 0.1, 40), 0xffffff, 0.4), 0, 0.72, 0));
+    g.add(put(mesh(cyl(0.2, 0.25, 0.08, 24), 0xffffff, 0.4), 0, 0.8, 0));
+    g.add(put(straw(col, 1.2), 0.12, 1.15, 0));
+    return g;
+  }
+  function makeDonut(v){
+    const g = new T.Group(), R = rng(13);
+    const glaze = {glazed: 0xf6deb0, chocolate: 0x5b321e, pink: 0xf28db2}[v] || 0xf6deb0;
+    const d = new T.Group();
+    d.add(mesh(new T.TorusGeometry(0.62, 0.3, 24, 48), 0xdca15f, 0.75));
+    const icing = mesh(new T.TorusGeometry(0.62, 0.315, 24, 48), glaze, v === "glazed" ? 0.25 : 0.35);
+    icing.scale.set(1, 1, 0.62); icing.position.z = 0.1; d.add(icing);
+    if (v !== "glazed"){
+      const cols = [0xffffff, 0xf6c344, 0x4fb3a5, 0xe0412f, 0x7fc4e8];
+      for (let i = 0; i < 28; i++){
+        const a = R() * Math.PI * 2, off = (R() - 0.5) * 0.36, r = 0.62 + off;
+        const s = mesh(cyl(0.018, 0.018, 0.11, 6), cols[i % cols.length], 0.4);
+        s.rotation.set(Math.PI / 2, 0, R() * 3); s.rotation.x += (R() - 0.5);
+        d.add(put(s, Math.cos(a) * r, Math.sin(a) * r, 0.1 + 0.62 * Math.sqrt(Math.max(0, 0.1 - off * off)) + 0.06));
+      }
+    }
+    d.rotation.x = -Math.PI / 2;
+    g.add(d);
+    return g;
+  }
+  function makeCookie(){
+    const g = new T.Group(), R = rng(21);
+    const geo = cyl(1, 1, 0.22, 40, 1);
+    const p = geo.attributes.position;
+    for (let k = 0; k < p.count; k++){ const x = p.getX(k), z = p.getZ(k), a = Math.atan2(z, x); const n = 1 + 0.04 * Math.sin(a * 7) + 0.03 * Math.sin(a * 13); p.setX(k, x * n); p.setZ(k, z * n); }
+    geo.computeVertexNormals();
+    g.add(mesh(geo, 0xd59a55, 0.85));
+    for (let i = 0; i < 10; i++){ const a = R() * 6.28, r = R() * 0.8; const c = mesh(box(0.15, 0.08, 0.13), 0x4a2a17, 0.6); c.rotation.y = R() * 3; g.add(put(c, Math.cos(a) * r, 0.12, Math.sin(a) * r)); }
+    return g;
+  }
+  function makeMuffin(){
+    const g = new T.Group(), R = rng(8);
+    g.add(mesh(cyl(0.68, 0.5, 0.62, 20), 0x9fc9e8, 0.7, {flatShading: true}));
+    const top = mesh(lumpy(0.78, 0.08, 2, 2), 0xc98a4a, 0.9); top.scale.set(1, 0.62, 1); g.add(put(top, 0, 0.42, 0));
+    for (let i = 0; i < 8; i++){ const a = R() * 6.28, polar = 0.3 + R() * 0.9; g.add(put(mesh(sph(0.09, 12, 8), 0x3a3f8f, 0.4), Math.sin(polar) * Math.cos(a) * 0.76, 0.42 + Math.cos(polar) * 0.76 * 0.62, Math.sin(polar) * Math.sin(a) * 0.76)); }
+    return g;
+  }
+  function makeCake(v){
+    const g = new T.Group();
+    g.add(put(mesh(cyl(1.35, 1.3, 0.08, 48), 0xffffff, 0.4), 0, -0.34, 0));
+    if (v === "pie"){
+      const pie = mesh(lumpy(0.8, 0.06, 2, 4), 0xdda35d, 0.75); pie.scale.set(1.15, 0.38, 0.8); g.add(pie);
+      for (let i = 0; i < 3; i++) g.add(put(mesh(box(0.42, 0.03, 0.05), 0x8a5a2a, 0.7), (i - 1) * 0.35, 0.3, 0));
+      return g;
+    }
+    g.add(put(mesh(box(1.4, 0.55, 1.4), 0x5a3420, 0.85), 0, 0, 0));
+    g.add(put(mesh(sph(0.45, 24, 16), 0xfaf3e3, 0.6), 0.05, 0.55, 0));
+    const drip = mesh(new T.TorusGeometry(0.3, 0.05, 8, 24), 0x3d2214, 0.3); drip.rotation.x = Math.PI / 2; g.add(put(drip, 0.05, 0.72, 0));
+    return g;
+  }
+  function makeSundae(v){
+    const g = new T.Group(), R = rng(6);
+    if (v === "tiramisu"){
+      const cols = [0x5a3622, 0xf3e3c3, 0x5a3622, 0xf3e3c3];
+      cols.forEach((c, i) => g.add(put(mesh(cyl(0.6 - i * 0.02, 0.62 - i * 0.02, 0.28, 32), c, 0.7), 0, -0.4 + i * 0.28, 0)));
+      g.add(put(mesh(cyl(0.56, 0.56, 0.03, 32), 0x6b3f22, 0.9), 0, 0.15, 0));
+      g.add(put(mesh(cyl(0.68, 0.66, 1.25, 32, 1, true), 0xffffff, 0.1, {transparent: true, opacity: 0.25, side: T.DoubleSide, depthWrite: false}), 0, -0.05, 0));
+      return g;
+    }
+    g.add(mesh(cyl(0.75, 0.48, 0.75, 40), 0xffffff, 0.4));
+    if (v === "berry"){
+      const y = mesh(sph(0.72, 32, 16), 0xfdfaf2, 0.6); y.scale.y = 0.5; g.add(put(y, 0, 0.38, 0));
+      for (let i = 0; i < 12; i++){ const a = R() * 6.28, r = R() * 0.5; g.add(put(mesh(sph(i % 2 ? 0.1 : 0.12, 12, 8), i % 2 ? 0x3a3f8f : 0xc8243a, 0.35), Math.cos(a) * r, 0.62 + R() * 0.05, Math.sin(a) * r)); }
+      return g;
+    }
+    g.add(put(mesh(sph(0.5, 24, 16), 0xfaf1dc, 0.6), -0.15, 0.55, 0));
+    g.add(put(mesh(sph(0.42, 24, 16), 0xfaf1dc, 0.6), 0.25, 0.65, 0.1));
+    const sauce = mesh(new T.SphereGeometry(0.47, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.4), 0x4a2614, 0.25); g.add(put(sauce, 0.25, 0.68, 0.1));
+    g.add(put(mesh(sph(0.12, 16, 10), 0xc8102e, 0.25), 0.25, 1.15, 0.12));
+    return g;
+  }
+  function makeSushi(v){
+    const g = new T.Group();
+    g.add(put(mesh(box(2.8, 0.15, 1.3), 0xc79a62, 0.8), 0, -0.3, 0));
+    const fill = v === "shrimp" ? 0xe58a3c : 0xf27e4f;
+    [-0.85, 0, 0.85].forEach((x, i) => {
+      const r = new T.Group();
+      r.add(mesh(cyl(0.42, 0.42, 0.45, 32), 0x1d2a22, 0.6));
+      r.add(mesh(cyl(0.38, 0.38, 0.47, 32), 0xfbfaf3, 0.8));
+      r.add(put(mesh(cyl(0.15, 0.15, 0.48, 16), fill, 0.4), -0.05, 0, 0));
+      r.add(put(mesh(cyl(0.08, 0.08, 0.48, 12), 0x7cb342, 0.5), 0.13, 0, 0.05));
+      if (i === 1){ const top = mesh(box(0.75, 0.08, 0.42), fill, 0.35); top.rotation.y = 0.3; r.add(put(top, 0, 0.28, 0)); }
+      g.add(put(r, x, 0, 0));
+    });
+    return g;
+  }
+  function bowlShell(){
+    const g = new T.Group();
+    g.add(mesh(new T.SphereGeometry(1.1, 40, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), 0xfbf8f2, 0.45, {side: T.DoubleSide}));
+    const rim = mesh(new T.TorusGeometry(1.1, 0.05, 8, 48), 0xfbf8f2, 0.45); rim.rotation.x = Math.PI / 2; g.add(rim);
+    return g;
+  }
+  function makePasta(){
+    const g = bowlShell(), R = rng(17);
+    for (let i = 0; i < 16; i++){
+      const t = mesh(new T.TorusGeometry(0.3 + R() * 0.25, 0.055, 8, 40, Math.PI * 1.6), 0xf3d68c, 0.55);
+      t.rotation.set(R() * 3, R() * 3, R() * 3);
+      g.add(put(t, (R() - 0.5) * 0.9, 0.05 + R() * 0.25, (R() - 0.5) * 0.9));
+    }
+    for (let i = 0; i < 5; i++){ const m = mesh(new T.SphereGeometry(0.14, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0x9a7b5c, 0.7); g.add(put(m, (R() - 0.5) * 0.8, 0.32, (R() - 0.5) * 0.8)); }
+    for (let i = 0; i < 14; i++) g.add(put(mesh(box(0.05, 0.02, 0.05), 0x3f8f3a, 0.6), (R() - 0.5) * 0.9, 0.42, (R() - 0.5) * 0.9));
+    return g;
+  }
+  function makeBowl(v){
+    const g = bowlShell(), R = rng(29);
+    if (v === "edamame"){
+      for (let i = 0; i < 12; i++){ const p = capsule(0.09, 0.4, 0x7cc04f, 0.55); p.rotation.set(Math.PI / 2, R() * 3, R()); g.add(put(p, (R() - 0.5) * 1.1, 0.05 + R() * 0.15, (R() - 0.5) * 1.1)); }
+      return g;
+    }
+    if (v === "slaw"){
+      const cols = [0xf3f0e6, 0x8b3a7a, 0xf3f0e6, 0xef8a35];
+      for (let i = 0; i < 46; i++){ const s = mesh(box(0.5, 0.03, 0.04), cols[i % 4], 0.6); s.rotation.set(R(), R() * 3, R()); g.add(put(s, (R() - 0.5) * 1.2, 0.02 + R() * 0.22, (R() - 0.5) * 1.2)); }
+      return g;
+    }
+    for (let i = 0; i < 11; i++){ const l = mesh(sph(0.32, 16, 10), i % 2 ? 0x6cbf4a : 0x4fa83c, 0.6); l.scale.set(1, 0.3, 1); g.add(put(l, (R() - 0.5) * 1.1, 0.06 + R() * 0.08, (R() - 0.5) * 1.1)); }
+    const av = new T.Group();
+    const half = mesh(sph(0.32, 24, 16), 0xb9d66a, 0.5); half.scale.set(1, 0.45, 1.4); av.add(half);
+    av.add(put(mesh(sph(0.11, 16, 10), 0x6b4423, 0.4), 0, 0.12, 0));
+    g.add(put(av, 0.3, 0.25, -0.1));
+    for (let i = 0; i < 4; i++) g.add(put(mesh(sph(0.13, 16, 10), 0xd9352a, 0.3), -0.35 + (i % 2) * 0.2, 0.26, 0.35 - i * 0.12));
+    for (let i = 0; i < 18; i++) g.add(put(mesh(sph(0.035, 6, 4), 0xe9d9b0, 0.8), (R() - 0.5) * 0.8, 0.27, (R() - 0.5) * 0.8));
+    return g;
+  }
+  function makeSub(v){
+    const g = new T.Group();
+    const bread = 0xe3b06a;
+    const bottom = mesh(cyl(0.45, 0.45, 2.8, 24, 1, false, 0, Math.PI), bread, 0.7); bottom.rotation.z = -Math.PI / 2; g.add(bottom);
+    const lettuce = new T.BoxGeometry(2.7, 0.07, 0.86, 30, 1, 4);
+    const lp = lettuce.attributes.position; for (let k = 0; k < lp.count; k++) lp.setY(k, lp.getY(k) + Math.sin(lp.getX(k) * 8) * 0.03 * Math.abs(lp.getZ(k) * 2));
+    lettuce.computeVertexNormals();
+    g.add(put(mesh(lettuce, 0x6cc24a, 0.6), 0, 0.05, 0));
+    const filling = v === "teriyaki" ? 0x8a4a1f : v === "veggie" ? 0x9cc76a : 0xd8746f;
+    if (v === "teriyaki"){ for (let i = 0; i < 9; i++) g.add(put(mesh(lumpy(0.13, 0.3, 1, i), filling, 0.5), -1.1 + i * 0.28, 0.15, (i % 2 - 0.5) * 0.3)); }
+    else g.add(put(mesh(box(2.6, 0.08, 0.8), filling, 0.6), 0, 0.12, 0));
+    for (let i = 0; i < 5; i++) g.add(put(mesh(cyl(0.22, 0.22, 0.05, 20), v === "veggie" ? 0x7fb24f : 0xd9352a, 0.4), -1 + i * 0.5, 0.2, 0.15 * (i % 2 ? 1 : -1)));
+    const top = mesh(cyl(0.45, 0.45, 2.8, 24, 1, false, 0, Math.PI), bread, 0.6); top.rotation.z = Math.PI / 2; g.add(put(top, 0, 0.27, 0));
+    return g;
+  }
+  function onGround(key, size, x, z, ry = 0){
+    const o = buildModel(key, null, size);
+    o.wrap.position.set(x, -o.bottom, z); o.wrap.rotation.y = ry;
+    return o.wrap;
+  }
+  function makeCombo(v){
+    const g = new T.Group();
+    if (v === "bucket"){ g.add(onGround("bucket", 2.1, -0.4, 0)); g.add(onGround("soda:cola", 1.5, 1.3, -0.3)); return g; }
+    if (v === "pizza"){
+      g.add(put(mesh(box(2.7, 0.25, 2.7), 0xc9a173, 0.8), 0, 0.125, 0));
+      const p = onGround("pizza:pepperoni", 2.4, 0, 0); p.position.y += 0.25; g.add(p);
+      g.add(onGround("soda:cola", 1.4, 1.7, -0.9));
+      return g;
+    }
+    if (v === "coffee"){ g.add(onGround("coffee:hot", 1.7, -0.55, 0)); g.add(onGround("muffin", 1.2, 0.75, 0.35)); return g; }
+    if (v === "donut"){
+      g.add(put(mesh(box(2.4, 0.3, 1.7), 0xc9a173, 0.8), 0, 0.15, 0));
+      ["glazed", "chocolate", "pink"].forEach((k, i) => { const d = onGround("donut:" + k, 0.95, -0.75 + i * 0.75, (i % 2 ? 0.25 : -0.25)); d.position.y += 0.3; d.rotation.x = 0.15; g.add(d); });
+      return g;
+    }
+    g.add(onGround("burger:beef", 1.6, 0, 0.35));
+    g.add(onGround("fries:plain", 1.35, -1.35, -0.45, 0.3));
+    g.add(onGround("soda:cola", 1.45, 1.35, -0.55));
+    return g;
+  }
+
+  const MODELS = {
+    burger: makeBurger, fries: makeFries, rings: makeRings, pizza: makePizza, bread: makeBread, bucket: makeBucket,
+    nuggets: makeNuggets, wings: makeWings, shake: makeShake, coffee: makeCoffee, iced: makeIced, soda: makeSoda,
+    donut: makeDonut, cookie: makeCookie, muffin: makeMuffin, cake: makeCake, sundae: makeSundae, sushi: makeSushi,
+    pasta: makePasta, bowl: makeBowl, sub: makeSub, combo: makeCombo
+  };
+
+  // Build a model, centre it and scale it to fit `fit` units
+  function buildModel(key, sel, fit = 2.6){
+    const [kind, v] = String(key).split(":");
+    const out = (MODELS[kind] || MODELS.burger)(v, sel);
+    const group = out.isObject3D ? out : out.group;
+    const layers = out.isObject3D ? null : out.layers;
+    const wrap = new T.Group(); wrap.add(group);
+    const bb = new T.Box3().setFromObject(group), size = new T.Vector3(), c = new T.Vector3();
+    bb.getSize(size); bb.getCenter(c);
+    const s = fit / Math.max(size.x, size.y, size.z, 0.001);
+    group.position.set(-c.x, -c.y, -c.z);
+    wrap.scale.setScalar(s);
+    return {wrap, layers, scale: s, bottom: -size.y * s / 2, radius: Math.max(size.x, size.z) * s / 2};
+  }
+
+  /* --- thumbnails --- */
+  const THUMB = 384;
+  function setupThumbs(){
+    const c = document.createElement("canvas");
+    thumbR = new T.WebGLRenderer({canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true});
+    thumbR.setPixelRatio(1);
+    thumbR.setSize(THUMB, THUMB, false);
+    thumbR.setClearColor(0x000000, 0);
+    thumbScene = new T.Scene();
+    lights(thumbScene);
+    thumbCam = new T.PerspectiveCamera(30, 1, 0.1, 50);
+    thumbCam.position.set(0, 2.7, 6.3);
+    thumbCam.lookAt(0, -0.1, 0);
+    thumbShadow = shadowMesh();
+    thumbScene.add(thumbShadow);
+  }
+  function renderThumb(key){
+    const o = buildModel(key, null, 2.6);
+    o.wrap.rotation.y = -0.55;
+    thumbScene.add(o.wrap);
+    thumbShadow.position.y = o.bottom + 0.01;
+    thumbShadow.scale.setScalar(o.radius * 1.25);
+    thumbR.render(thumbScene, thumbCam);
+    const url = thumbR.domElement.toDataURL("image/png");
+    thumbScene.remove(o.wrap);
+    dispose(o.wrap);
+    return url;
+  }
+  function applyThumb(key, url){
+    $$(`img.thumb[data-model="${key}"]`).forEach(img => { if (!img.dataset.done){ img.src = url; img.dataset.done = "1"; img.classList.add("ready"); } });
+  }
+  function pump(){
+    if (pumping || !queue.length) return;
+    pumping = true;
+    requestAnimationFrame(function step(){
+      const t0 = performance.now();
+      while (queue.length && performance.now() - t0 < 14){
+        const key = queue.shift();
+        if (cache.has(key)){ applyThumb(key, cache.get(key)); continue; }
+        try { const url = renderThumb(key); cache.set(key, url); applyThumb(key, url); }
+        catch (err){ console.warn("thumb failed", key, err); cache.set(key, ""); $$(`img.thumb[data-model="${key}"]`).forEach(fallbackImg); }
+      }
+      if (queue.length) requestAnimationFrame(step); else pumping = false;
+    });
+  }
+  function fallbackImg(img){
+    img.dataset.done = "1";
+    const fb = img.dataset.fallback;
+    if (fb){ img.src = fb; img.classList.add("ready", "photo"); } else img.classList.add("broken");
+  }
+  function hydrate(){
+    $$("img.thumb[data-model]").forEach(img => {
+      if (img.dataset.done) return;
+      const key = img.dataset.model;
+      if (failed){ fallbackImg(img); return; }
+      if (!T) return;
+      const url = cache.get(key);
+      if (url){ img.src = url; img.dataset.done = "1"; img.classList.add("ready"); }
+      else if (url === ""){ fallbackImg(img); }
+      else if (!queue.includes(key)) queue.push(key);
+    });
+    pump();
+  }
+
+  /* --- interactive stages (home builder + item sheet) --- */
+  function createStage(canvas, {spin = 0.35, cam = [0, 2.3, 6.8], fit = 2.6} = {}){
+    const r = new T.WebGLRenderer({canvas, antialias: true, alpha: true});
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.setClearColor(0x000000, 0);
+    const scene = new T.Scene(); lights(scene);
+    const camera = new T.PerspectiveCamera(30, 1, 0.1, 60);
+    camera.position.set(cam[0], cam[1], cam[2]); camera.lookAt(0, -0.1, 0);
+    const shadow = shadowMesh(); scene.add(shadow);
+    const pivot = new T.Group(); scene.add(pivot);
+    const st = {obj: null, rot: -0.6, vel: 0, drag: false, lastX: 0, explode: 0, explodeT: 0, dropAt: -1, pendingDrop: false, bounce: 0, scrollRot: 0, visible: false, active: false, raf: 0, last: 0, fit};
+
+    canvas.style.touchAction = "pan-y";
+    canvas.addEventListener("pointerdown", e => { st.drag = true; st.lastX = e.clientX; canvas.classList.add("grab"); try{ canvas.setPointerCapture(e.pointerId); }catch{} kick(); });
+    canvas.addEventListener("pointermove", e => { if (!st.drag) return; const dx = e.clientX - st.lastX; st.lastX = e.clientX; st.rot += dx * 0.012; st.vel = dx * 0.012; });
+    const end = () => { st.drag = false; canvas.classList.remove("grab"); };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
+    canvas.addEventListener("pointerenter", e => { if (e.pointerType === "mouse"){ st.explodeT = 1; kick(); } });
+    canvas.addEventListener("pointerleave", () => { st.explodeT = 0; end(); kick(); });
+
+    if ("IntersectionObserver" in window){
+      new IntersectionObserver(([e]) => {
+        st.visible = e.isIntersecting;
+        if (st.visible && st.pendingDrop && !REDUCED){ st.dropAt = performance.now(); st.pendingDrop = false; }
+        kick();
+      }, {threshold: 0.25}).observe(canvas);
+    } else st.visible = true;
+    if ("ResizeObserver" in window) new ResizeObserver(resize).observe(canvas);
+    document.addEventListener("visibilitychange", kick);
+
+    function resize(){
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      r.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.position.z = cam[2] / Math.min(1, Math.pow(camera.aspect, 0.8));
+      camera.lookAt(0, -0.1, 0);
+      camera.updateProjectionMatrix();
+      kick();
+    }
+    function setModel(obj, opts = {}){
+      if (st.obj){ pivot.remove(st.obj.wrap); dispose(st.obj.wrap); }
+      st.obj = obj; pivot.add(obj.wrap);
+      shadow.position.y = obj.bottom + 0.01;
+      shadow.scale.setScalar(obj.radius * 1.3);
+      if (opts.drop) st.pendingDrop = true;
+      if (opts.bounce) st.bounce = 1;
+      if (opts.drop && st.visible && !REDUCED){ st.dropAt = performance.now(); st.pendingDrop = false; }
+      resize(); kick();
+    }
+    function kick(){
+      if (st.raf || !st.active || !st.visible || document.hidden) return;
+      st.last = performance.now();
+      st.raf = requestAnimationFrame(frame);
+    }
+    function frame(now){
+      st.raf = 0;
+      const dt = Math.min(0.05, (now - st.last) / 1000 || 0.016); st.last = now;
+      if (!st.drag){ st.vel *= Math.pow(0.04, dt); st.rot += st.vel + (REDUCED ? 0 : dt * spin); }
+      pivot.rotation.y = st.rot + st.scrollRot;
+      st.explode += (st.explodeT - st.explode) * Math.min(1, dt * 7);
+      st.bounce *= Math.pow(0.015, dt);
+      const b = Math.sin(now * 0.025) * st.bounce * 0.07;
+      pivot.scale.set(1 + b, 1 - b, 1 + b);
+      const L = st.obj?.layers;
+      if (L){
+        const s = st.obj.scale, n = L.length;
+        L.forEach((m, i) => {
+          let y = m.userData.baseY + (i - (n - 1) / 2) * st.explode * 0.3 / s;
+          if (st.dropAt >= 0){
+            const k = clamp((now - st.dropAt - i * 85) / 520, 0, 1);
+            y += (1 - easeOutBack(k)) * 3.2 / s;
+          }
+          m.position.y = y;
+        });
+        if (st.dropAt >= 0 && now - st.dropAt > n * 85 + 600) st.dropAt = -1;
+      }
+      r.render(scene, camera);
+      if (st.active && st.visible && !document.hidden) st.raf = requestAnimationFrame(frame);
+    }
+    return {
+      st, setModel, resize, kick,
+      start(){ st.active = true; kick(); },
+      stop(){ st.active = false; if (st.raf){ cancelAnimationFrame(st.raf); st.raf = 0; } }
     };
   }
+
+  function place(name){
+    const slot = $(`[data-gl="${name}"]`);
+    if (!slot) return null;
+    if (canvases[name].parentElement !== slot) slot.appendChild(canvases[name]);
+    slot.parentElement.classList.add("has-gl");
+    return slot;
+  }
+
+  function mountBuilder(){
+    if (!T) return;
+    if (!place("builder")) return;
+    try{
+      if (!stages.builder) stages.builder = createStage(canvases.builder, {spin: 0.3, cam: [0, 2.2, 7.2], fit: 2.7});
+      stages.builder.setModel(buildModel("burger:build", HB.sel, 2.7), {drop: true});
+      stages.builder.start();
+    } catch (err){ console.warn(err); canvases.builder.parentElement?.parentElement.classList.remove("has-gl"); }
+  }
+  function updateBuilder(sel){
+    if (!T || !stages.builder) return;
+    stages.builder.setModel(buildModel("burger:build", sel, 2.7), {bounce: true});
+  }
+  function mountItem(d, sel){
+    lastItem = {d, sel};
+    if (!T) return;
+    if (!place("item")) return;
+    try{
+      if (!stages.item) stages.item = createStage(canvases.item, {spin: 0.45, cam: [0, 2.3, 6.6], fit: 2.6});
+      stages.item.setModel(buildModel(dishInfo(d).model, sel, 2.6), {drop: d.builder});
+      stages.item.start();
+    } catch (err){ console.warn(err); }
+  }
+  function updateItem(d, sel){
+    lastItem = {d, sel};
+    if (!T || !stages.item) return;
+    stages.item.setModel(buildModel(dishInfo(d).model, sel, 2.6), {bounce: true});
+  }
+  function stopItem(){ stages.item?.stop(); }
+
+  function onScroll(){
+    const s = stages.builder;
+    if (!s || current.name !== "home") return;
+    const rect = canvases.builder.getBoundingClientRect();
+    const p = clamp(1 - (rect.top + rect.height / 2) / window.innerHeight, -0.5, 1.5);
+    s.st.scrollRot = p * 1.6;
+    s.kick();
+  }
+
+  /* --- delivery map --- */
+  function createMap(canvas){
+    const r = new T.WebGLRenderer({canvas, antialias: true, alpha: true});
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.setClearColor(0x000000, 0);
+    const scene = new T.Scene(); lights(scene);
+    const camera = new T.PerspectiveCamera(34, 1, 0.1, 100);
+    const R = rng(42);
+
+    const ground = mesh(new T.PlaneGeometry(22, 16), 0xf3efe3, 1); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+    const roadMat = mat(0xdcd5c3, 1);
+    [-3, 0, 3].forEach(z => scene.add(put(new T.Mesh(box(22, 0.02, 0.8), roadMat), 0, 0.01, z)));
+    [-6, -2, 2, 6].forEach(x => scene.add(put(new T.Mesh(box(0.8, 0.021, 16), roadMat), x, 0.011, 0)));
+    const bCols = [0xffffff, 0xe8efe6, 0xf6e7c8, 0xe2ecf2, 0xf1e1da];
+    const xs = [-8.2, -4, 0, 4, 8.2], zs = [-5.3, -1.5, 1.5, 5.3];
+    xs.forEach((x, i) => zs.forEach((z, j) => {
+      if ((i + j) % 5 === 2){
+        scene.add(put(mesh(box(2.6, 0.06, 2.2), 0xc6e2b0, 1), x, 0.03, z));
+        for (let t = 0; t < 3; t++) scene.add(put(mesh(sph(0.35, 12, 8), 0x7cbf6a, 0.8), x + (R() - 0.5) * 1.6, 0.4, z + (R() - 0.5) * 1.2));
+        return;
+      }
+      for (let k = 0; k < 2; k++){
+        const h = 0.4 + R() * 1.4;
+        scene.add(put(mesh(box(1.1, h, 1.6), bCols[(i * 3 + j + k) % bCols.length], 0.9), x + (k ? 0.65 : -0.65), h / 2, z));
+      }
+    }));
+
+    const pts = [[-7, -3], [-2, -3], [-2, 0], [2, 0], [2, 3], [7, 3]].map(([x, z]) => new T.Vector3(x, 0.06, z));
+    const curve = new T.CatmullRomCurve3(pts, false, "catmullrom", 0.15);
+    const SEG = 220, RAD = 8;
+    const routeBg = new T.Mesh(new T.TubeGeometry(curve, SEG, 0.09, RAD, false), mat(0xc9c1ab, 0.8));
+    const routeFg = new T.Mesh(new T.TubeGeometry(curve, SEG, 0.12, RAD, false), mat(0x0e4b3a, 0.5));
+    scene.add(routeBg, routeFg);
+
+    function pin(color){
+      const g = new T.Group();
+      g.add(put(mesh(cyl(0.06, 0.06, 0.9, 10), color, 0.5), 0, 0.45, 0));
+      g.add(put(mesh(sph(0.38, 24, 16), color, 0.4), 0, 1.1, 0));
+      g.add(put(mesh(sph(0.16, 16, 10), 0xffffff, 0.4), 0, 1.1, 0.3));
+      return g;
+    }
+    const store = pin(0x0e4b3a); store.position.copy(pts[0]); scene.add(store);
+    const home = pin(0xf2b53a); home.position.copy(pts[pts.length - 1]); scene.add(home);
+    const pulse = mesh(new T.TorusGeometry(0.6, 0.05, 8, 40), 0xf2b53a, 0.5, {transparent: true, opacity: 0.8});
+    pulse.rotation.x = Math.PI / 2; pulse.position.copy(pts[pts.length - 1]); scene.add(pulse);
+
+    const scooter = new T.Group();
+    scooter.add(put(mesh(box(0.7, 0.22, 0.28), 0xf2b53a, 0.5), 0, 0.32, 0));
+    scooter.add(put(mesh(box(0.42, 0.42, 0.42), 0x0e4b3a, 0.6), -0.22, 0.65, 0));
+    scooter.add(put(mesh(sph(0.15, 16, 10), 0x0e4b3a, 0.5), 0.12, 0.72, 0));
+    [-0.28, 0.28].forEach(x => { const w = mesh(cyl(0.15, 0.15, 0.1, 18), 0x2a2a2a, 0.8); w.rotation.x = Math.PI / 2; scooter.add(put(w, x, 0.15, 0)); });
+    const holder = new T.Group(); holder.add(scooter); scene.add(holder);
+
+    const st = {p: 0, target: 0, pickup: false, active: false, visible: true, raf: 0, last: 0, t: 0};
+    if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { st.visible = e.isIntersecting; kick(); }).observe(canvas);
+    if ("ResizeObserver" in window) new ResizeObserver(resize).observe(canvas);
+
+    function resize(){
+      const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+      r.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); kick();
+    }
+    function kick(){ if (st.raf || !st.active || !st.visible || document.hidden) return; st.last = performance.now(); st.raf = requestAnimationFrame(frame); }
+    function frame(now){
+      st.raf = 0;
+      const dt = Math.min(0.05, (now - st.last) / 1000 || 0.016); st.last = now; st.t += dt;
+      st.p += (st.target - st.p) * Math.min(1, dt * 2.5);
+      const u = clamp(st.p, 0.0001, 0.9999);
+      const pos = curve.getPointAt(u), tan = curve.getTangentAt(u);
+      holder.position.copy(pos);
+      holder.rotation.y = Math.atan2(-tan.z, tan.x);
+      scooter.position.y = REDUCED ? 0 : Math.abs(Math.sin(st.t * 9)) * 0.04;
+      routeFg.geometry.setDrawRange(0, Math.floor(SEG * st.p) * RAD * 6);
+      const k = (st.t * 0.8) % 1;
+      pulse.scale.setScalar(1 + k * 1.4); pulse.material.opacity = 0.8 * (1 - k);
+      const focus = st.pickup ? pts[0] : new T.Vector3().copy(pos).multiplyScalar(0.35);
+      const sway = REDUCED ? 0 : Math.sin(st.t * 0.25) * 1.2;
+      camera.position.set(focus.x + sway, st.pickup ? 7 : 11, focus.z + (st.pickup ? 7 : 10));
+      camera.lookAt(focus.x, 0, focus.z);
+      r.render(scene, camera);
+      if (st.active && st.visible && !document.hidden) st.raf = requestAnimationFrame(frame);
+    }
+    document.addEventListener("visibilitychange", kick);
+    return {
+      setPickup(v){ st.pickup = v; holder.visible = !v; routeBg.visible = !v; routeFg.visible = !v; pulse.position.copy(v ? pts[0] : pts[pts.length - 1]); home.visible = !v; },
+      setProgress(p){ st.target = p; kick(); },
+      jump(p){ st.p = p; st.target = p; },
+      start(){ st.active = true; resize(); kick(); },
+      stop(){ st.active = false; }
+    };
+  }
+  function mountMap(pickup){
+    lastMapPickup = pickup;
+    if (!T) return;
+    if (!place("map")) return;
+    try{
+      if (!mapCtl) mapCtl = createMap(canvases.map);
+      mapCtl.setPickup(pickup);
+      mapCtl.jump(mapProgress.p);
+      mapCtl.start();
+    } catch (err){ console.warn(err); canvases.map.parentElement?.parentElement.classList.remove("has-gl"); }
+  }
+  function setMapProgress(p, status){ mapProgress = {p, status}; mapCtl?.setProgress(p); }
+
+  /* --- page transition: a sauce-like wipe drawn with a shader --- */
+  function createWipe(){
+    const canvas = $("#wipe-gl");
+    const r = new T.WebGLRenderer({canvas, alpha: true, antialias: false});
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    const scene = new T.Scene(), cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const uniforms = {uCover: {value: 0}, uReveal: {value: 0}, uTime: {value: 0}, uA: {value: new T.Color(0x0e4b3a)}, uB: {value: new T.Color(0xf2b53a)}};
+    const material = new T.ShaderMaterial({
+      uniforms, transparent: true, depthTest: false, depthWrite: false,
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: `
+        uniform float uCover; uniform float uReveal; uniform float uTime; uniform vec3 uA; uniform vec3 uB; varying vec2 vUv;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+        void main(){
+          float wave = n(vec2(vUv.x * 5.0, uTime * 0.9)) * 0.14 + sin(vUv.x * 14.0 + uTime * 5.0) * 0.015;
+          float top = mix(-0.25, 1.3, uCover) + wave;
+          float bottom = mix(-0.25, 1.3, uReveal) + wave * 0.6;
+          float y = vUv.y;
+          if (y > top || y < bottom) discard;
+          vec3 col = (top - y < 0.035 || y - bottom < 0.03) ? uB : uA;
+          gl_FragColor = vec4(col, 1.0);
+        }`
+    });
+    scene.add(new T.Mesh(new T.PlaneGeometry(2, 2), material));
+    let busy = false;
+    function run(swap){
+      if (busy){ swap(); return; }
+      busy = true;
+      r.setSize(window.innerWidth, window.innerHeight, false);
+      canvas.classList.add("on");
+      const t0 = performance.now(), COVER = 300, REVEAL = 380;
+      let swapped = false;
+      const step = now => {
+        const t = now - t0;
+        uniforms.uTime.value = t / 1000;
+        if (t < COVER){ const k = t / COVER; uniforms.uCover.value = k * k * k; uniforms.uReveal.value = 0; }
+        else {
+          if (!swapped){ swapped = true; uniforms.uCover.value = 1; try { swap(); } catch (e){ console.error(e); } }
+          const k = clamp((t - COVER) / REVEAL, 0, 1);
+          uniforms.uReveal.value = 1 - Math.pow(1 - k, 3);
+        }
+        r.render(scene, cam);
+        if (t < COVER + REVEAL) requestAnimationFrame(step);
+        else { canvas.classList.remove("on"); busy = false; }
+      };
+      requestAnimationFrame(step);
+    }
+    return {run};
+  }
+  function wipe(swap){
+    if (REDUCED || !T){ swap(); $("#app").classList.remove("fade"); void $("#app").offsetWidth; $("#app").classList.add("fade"); return; }
+    try { if (!wipeCtl) wipeCtl = createWipe(); wipeCtl.run(swap); }
+    catch (err){ console.warn(err); swap(); }
+  }
+
+  return {
+    init, remount, hydrate,
+    thumbIfReady: key => cache.get(key) || null,
+    mountBuilder, updateBuilder, mountItem, updateItem, stopItem,
+    mountMap, setMapProgress, onScroll, wipe,
+    get ready(){ return !!T; }, get failed(){ return failed; }
+  };
 })();
 
-/* ---------- Boot ---------- */
-initMotion();
-syncModeUI();
-startPromoAutoplay();
-updateCounts();
-showPage("welcome");
+/* ---------- 12. Boot ---------- */
+updateAddressLabel();
+route();
+F3D.init().then(ok => {
+  document.body.classList.add(ok ? "gl" : "no-gl");
+  F3D.remount();
+});
